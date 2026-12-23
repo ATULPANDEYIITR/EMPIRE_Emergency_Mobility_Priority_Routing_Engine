@@ -5,7 +5,6 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator, ValidationError
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
