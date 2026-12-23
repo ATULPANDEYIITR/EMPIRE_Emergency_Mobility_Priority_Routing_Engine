@@ -53,8 +53,8 @@ Updated: 2026-12-23
 
 - Docker image build passed.
 - Docker sample scenario execution passed.
-- Final run after pinning GitHub Actions: run #14, ID `51232121180`, commit `c75dcb62fa0b37c9b9a81122e872ee917308e995`, conclusion `success`.
-- Python 3.10/3.11/3.13, C++17, and Docker jobs all passed on that run.
+- Final run on the current documented state: run #15, ID `51232332162`, commit `ea0af1bed870fd65b15890f305ac6e48464ec3f5`, conclusion `success`.
+- The preceding run #14 also passed after the workflow action pins were introduced. Run #15 re-verified Python 3.10/3.11/3.13, C++17, and Docker on the Dependabot/documentation commit.
 - `actions/checkout` is pinned to verified release commit `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1). `actions/setup-python` is pinned to verified release commit `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` (v7.1.0).
 
 ## Remaining constraints
