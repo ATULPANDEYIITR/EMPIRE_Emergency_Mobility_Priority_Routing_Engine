@@ -118,6 +118,8 @@ ctest --test-dir build --output-on-failure
 
 Python tests include deterministic random-graph distance comparisons against an independent Floyd-Warshall reference. C++ tests cover route selection, road restrictions, batch priority, stable tie ordering, invalid requests, and unroutable requests. GitHub Actions also builds and runs the Docker image smoke test.
 
+Dependabot checks GitHub Actions and pip dependencies weekly. Workflow actions are pinned to verified release commit SHAs; review Dependabot pull requests and require the normal CI checks before merging updates.
+
 ## Configuration
 
 The road network and requests are supplied in the scenario JSON file. No API keys or environment variables are required. `.env.example` is retained as a configuration template for future integrations; do not put secrets in scenario files or commit real credentials.

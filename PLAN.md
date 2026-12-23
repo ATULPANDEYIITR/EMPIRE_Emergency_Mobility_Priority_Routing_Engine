@@ -2,33 +2,38 @@
 
 ## Definition of done
 
-- [x] Preserve the initial repository state before implementation. A backup branch preserves the starting commit.
+- [x] Preserve the initial repository state before implementation. The backup branch preserves the starting commit.
 - [x] Establish an offline emergency mobility routing scope and document the safety boundary.
-- [x] Implement a validated directed road graph and fastest feasible route algorithm.
+- [x] Implement validated directed-graph shortest-path routing.
 - [x] Exclude closed roads and roads that do not permit the requested vehicle class.
-- [x] Order batch requests by emergency level with deterministic tie-breaking.
-- [x] Return structured outcomes for successful and unreachable requests.
+- [x] Order emergency requests consistently by severity and deterministic vehicle-class tie-breakers in Python and C++.
+- [x] Preserve input order for exact priority ties and retain unroutable requests in batch results.
+- [x] Represent unavailable route-time estimates explicitly in C++ and Python.
 - [x] Provide a Python CLI and reusable C++17 engine/demo.
-- [x] Add unit, integration, input-validation, and C++ tests.
-- [x] Document input schema, setup, operation, architecture, troubleshooting, and limitations.
-- [x] Add CI, Python packaging metadata, a non-root container image, and .env.example/.gitignore.
-- [x] Verify GitHub Actions on the published code and CI commit: Python 3.10, 3.11, 3.13; C++17; Docker build/run; CLI demos.
-- [ ] Perform a separate local fresh Git clone and manually execute every README command. Local DNS resolution for github.com is unavailable; GitHub Actions did perform a fresh checkout of the exact published commits and its builds/tests/demos passed.
-- [ ] Create backup-before-agent and release tags. The backup branch exists at the initial commit; the connected GitHub write interface does not expose tag creation.
-- [ ] Deploy to an operational environment. No production service, infrastructure, or authorized credentials are configured.
+- [x] Add unit, integration, malformed-input, randomized reference, JSON Schema, and C++ tests.
+- [x] Enforce bounded scenario reads, strict UTF-8, duplicate-key rejection, non-standard number rejection, and unknown-field rejection.
+- [x] Publish a Draft 2020-12 scenario JSON Schema.
+- [x] Document setup, usage, architecture, troubleshooting, deployment packaging, and safety limitations.
+- [x] Add GitHub Actions CI, Python packaging, non-root Docker packaging, .env.example, and .gitignore.
+- [x] Pin GitHub Actions to verified release commit SHAs and configure Dependabot for weekly GitHub Actions and pip updates.
+- [x] Verify the complete CI matrix: Python 3.10, 3.11, 3.13; C++17 build/CTest/demo; Docker build/run; sample CLI.
+- [ ] Perform a separate local fresh Git clone and manually run README commands. The execution environment could not resolve github.com; GitHub Actions did fresh checkout and verified the build/test/run flows.
+- [ ] Create the requested backup and release tags. The backup-before-agent branch exists at the starting commit; tag creation is not exposed by the connected GitHub write interface.
+- [ ] Deploy to a production/operational environment. No target infrastructure or approved credentials are configured.
 
 ## Prioritized milestones
 
-1. **Core correctness:** validated graph, Dijkstra routing, road-state/access filters, deterministic results. Completed.
-2. **Operational interface:** JSON scenario loader, CLI output, useful error codes, sample scenario. Completed.
-3. **Parity and tests:** C++17 engine, Python/C++ verification, compiler warnings as errors. Completed.
-4. **Delivery quality:** README, architecture/safety/deployment notes, changelog, CI, Docker packaging. Completed and CI-verified.
-5. **External validation:** manual local clone, release tags, authoritative road-data validation, emergency-service review, operational deployment. Pending external access and formal approval.
+1. **Routing correctness:** directed Dijkstra paths, access rules, closed roads, deterministic ties, batch priority. Completed.
+2. **Input assurance:** bounded reads, strict JSON parsing, schema, semantic validation, reference-distance tests. Completed.
+3. **Cross-language parity:** C++17 route and batch API, optional travel-time estimates, demo and tests. Completed.
+4. **Delivery quality:** README/docs, Python packaging, pinned CI actions, Dependabot, Docker smoke tests. Completed and CI-verified.
+5. **External operational readiness:** fresh local clone, tags, authoritative map/traffic adapter, formal agency approval, safety trials, and deployment. Pending external access and formal review.
 
 ## Design decisions
 
-- Use an offline, user-supplied directed graph rather than inventing a map or relying on an unconfigured external provider.
-- Optimize estimated travel time with Dijkstra's algorithm because all validated road costs are positive.
-- Treat emergency level as the primary batch priority; use vehicle class as a deterministic tie-breaker.
+- Use an offline, user-supplied directed graph rather than inventing a map or depending on an unconfigured provider.
+- Optimize estimated travel time with Dijkstra's algorithm because validated road costs are positive.
+- Use `emergency_level * 100 + vehicle_tie_breaker` for deterministic urgency ordering. Severity is primary; vehicle class breaks ties.
 - Keep route planning separate from dispatch execution, traffic-signal control, and road-capacity allocation.
-- Keep Python runtime dependencies at zero and provide a separate C++17 implementation for portability.
+- Keep Python runtime dependencies at zero. JSON Schema validation is a development/test dependency; production scenario parsing uses Python's standard library.
+- Pin workflow actions to full commit SHAs and use Dependabot to propose reviewed updates.

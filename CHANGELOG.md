@@ -5,14 +5,18 @@ All notable project changes are recorded here.
 ## [Unreleased]
 
 ### Added
-- Added C++17 plan_batch() with the Python emergency-priority score, stable tie ordering, request validation, and unroutable-request reporting.
+- Added C++17 `plan_batch()` with Python-compatible emergency priority, stable tie ordering, request validation, and unroutable-request reporting.
 - Expanded the C++ demo to show priority-ordered requests and route summaries.
 - Added a Draft 2020-12 JSON Schema for scenario files and schema-validation tests.
 - Added deterministic random-graph checks against an independent Floyd-Warshall reference.
+- Added weekly Dependabot update checks for GitHub Actions and pip dependencies.
 
 ### Improved
 - Bounded scenario reads to 5 MiB even if a file changes while being read.
 - Rejected invalid UTF-8, duplicate JSON keys, non-standard numeric constants, and unknown object properties.
+- Represented unreachable C++ travel-time estimates as absent rather than zero.
+- Reduced C++ batch-sort data movement by sorting request indices rather than copied request objects.
+- Pinned workflow actions to verified full commit SHAs for reproducible CI dependencies.
 
 ## [1.0.0] - 2026-12-23
 
