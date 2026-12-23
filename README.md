@@ -51,7 +51,7 @@ cmake --build build --parallel
 ./build/empire_demo
 ```
 
-On Windows, run `build\\Release\\empire_demo.exe` when using a multi-configuration generator such as Visual Studio. The reusable header is `cpp/include/empire/routing_engine.hpp`.
+On Windows, run `build/Release/empire_demo.exe` when using a multi-configuration generator such as Visual Studio. The reusable header is `cpp/include/empire/routing_engine.hpp`.
 
 ## Scenario format
 

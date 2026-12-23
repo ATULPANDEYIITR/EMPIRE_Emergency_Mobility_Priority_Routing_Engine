@@ -14,9 +14,7 @@ docker run --rm empire-routing:local --scenario examples/lucknow_demo.json
 For a custom scenario, mount a read-only directory and point the CLI at the mounted file:
 
 ```bash
-docker run --rm \\
-  --mount type=bind,src="$(pwd)/scenarios",dst=/scenarios,readonly \\
-  empire-routing:local --scenario /scenarios/operations.json
+docker run --rm --mount type=bind,src="$(pwd)/scenarios",dst=/scenarios,readonly empire-routing:local --scenario /scenarios/operations.json
 ```
 
 The container runs as an unprivileged user and does not expose a network service. Keep scenario files read-only in deployment environments and apply the host's normal image scanning and patching controls.
