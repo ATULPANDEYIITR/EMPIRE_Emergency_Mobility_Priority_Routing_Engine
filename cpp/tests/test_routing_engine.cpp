@@ -50,7 +50,9 @@ void test_closed_road_and_vehicle_access() {
            "ambulance must not use a fire-only road");
     const auto route = engine.plan_route("A", "B", "fire");
     expect(route.reachable, "fire vehicle should have a feasible detour");
-    expect(std::abs(route.estimated_travel_time_minutes - 4.0) < 1e-9,
+    expect(route.estimated_travel_time_minutes.has_value(),
+           "reachable detour must include a travel-time estimate");
+    expect(std::abs(*route.estimated_travel_time_minutes - 4.0) < 1e-9,
            "detour travel time is incorrect");
 }
 
