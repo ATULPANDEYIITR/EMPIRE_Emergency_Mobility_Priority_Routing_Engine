@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "empire-emergency-mobility-routing"
+version = "1.0.0"
+description = "Offline emergency-vehicle route planning simulator"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["ruff>=0.8,<1"]
+
+[project.scripts]
+empire = "empire.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["empire*"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
