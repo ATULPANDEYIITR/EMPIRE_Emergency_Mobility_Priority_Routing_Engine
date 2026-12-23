@@ -1,10 +1,7 @@
-"""
-EMPIRE_Emergency_Mobility_Priority_Routing_Engine
-"""
+"""Convenience entry point for the EMPIRE Python CLI."""
 
-def main():
-    print("Project initialized successfully.")
+from empire.cli import main
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -1,0 +1,25 @@
+{
+  "nodes": [
+    "District Hospital",
+    "Hazratganj Junction",
+    "Civil Hospital",
+    "Riverfront Access",
+    "Incident Site"
+  ],
+  "roads": [
+    {"id":"R-01","source":"District Hospital","target":"Hazratganj Junction","travel_time_minutes":4.0},
+    {"id":"R-02","source":"Hazratganj Junction","target":"Incident Site","travel_time_minutes":6.0},
+    {"id":"R-03","source":"District Hospital","target":"Civil Hospital","travel_time_minutes":5.0},
+    {
+      "id":"R-04","source":"Civil Hospital","target":"Incident Site","travel_time_minutes":4.0,
+      "is_open":true,"allowed_vehicle_types":["ambulance","fire","police","rescue"]
+    },
+    {"id":"R-05","source":"Hazratganj Junction","target":"Riverfront Access","travel_time_minutes":3.0,"is_open":false},
+    {"id":"R-06","source":"Riverfront Access","target":"Incident Site","travel_time_minutes":2.0}
+  ],
+  "requests": [
+    {"id":"AMB-001","origin":"District Hospital","destination":"Incident Site","vehicle_type":"ambulance","emergency_level":5},
+    {"id":"FIRE-001","origin":"District Hospital","destination":"Incident Site","vehicle_type":"fire","emergency_level":4},
+    {"id":"POL-001","origin":"Hazratganj Junction","destination":"Incident Site","vehicle_type":"police","emergency_level":2}
+  ]
+}
