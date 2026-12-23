@@ -232,6 +232,10 @@ public:
     }
 
     static int priority_score(const RouteRequest& request) {
+        if (request.emergency_level < 1 || request.emergency_level > 5) {
+            throw std::invalid_argument("emergency level must be an integer from 1 to 5");
+        }
+        validate_vehicle_type(request.vehicle_type);
         return request.emergency_level * 100 + vehicle_priority(request.vehicle_type);
     }
 

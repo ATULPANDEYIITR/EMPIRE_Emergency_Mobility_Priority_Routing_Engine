@@ -1,4 +1,4 @@
-"""JSON scenario loading with explicit size and schema limits."""
+"""JSON scenario loading with strict schema checks and bounded file reads."""
 
 from __future__ import annotations
 
@@ -13,6 +13,14 @@ MAX_SCENARIO_BYTES = 5 * 1024 * 1024
 MAX_NODES = 10_000
 MAX_ROADS = 50_000
 MAX_REQUESTS = 10_000
+
+SCENARIO_KEYS = frozenset({"nodes", "roads", "requests"})
+ROAD_KEYS = frozenset(
+    {"id", "source", "target", "travel_time_minutes", "is_open", "allowed_vehicle_types"}
+)
+REQUEST_KEYS = frozenset(
+    {"id", "origin", "destination", "vehicle_type", "emergency_level"}
+)
 
 
 def _object(value: Any, name: str) -> dict[str, Any]:
@@ -33,8 +41,29 @@ def _required(data: dict[str, Any], field: str, context: str) -> Any:
     return data[field]
 
 
+def _reject_unknown_keys(data: dict[str, Any], allowed: frozenset[str], context: str) -> None:
+    unknown = sorted(set(data) - allowed)
+    if unknown:
+        names = ", ".join(unknown)
+        raise ScenarioValidationError(f"{context} contains unsupported field(s): {names}")
+
+
+def _unique_object_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ScenarioValidationError(f"duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
+def _reject_nonstandard_constant(value: str) -> None:
+    raise ScenarioValidationError(f"invalid JSON numeric constant: {value}")
+
+
 def engine_and_requests_from_dict(data: Any) -> tuple[EmergencyRoutingEngine, list[RouteRequest]]:
     scenario = _object(data, "scenario")
+    _reject_unknown_keys(scenario, SCENARIO_KEYS, "scenario")
     nodes = _array(_required(scenario, "nodes", "scenario"), "nodes")
     raw_roads = _array(_required(scenario, "roads", "scenario"), "roads")
     raw_requests = _array(scenario.get("requests", []), "requests")
@@ -47,18 +76,20 @@ def engine_and_requests_from_dict(data: Any) -> tuple[EmergencyRoutingEngine, li
 
     roads: list[RoadSegment] = []
     for index, raw_road in enumerate(raw_roads):
-        road = _object(raw_road, f"roads[{index}]")
+        context = f"roads[{index}]"
+        road = _object(raw_road, context)
+        _reject_unknown_keys(road, ROAD_KEYS, context)
         allowed = road.get("allowed_vehicle_types")
         if allowed is not None and not isinstance(allowed, list):
             raise ScenarioValidationError(
-                f"roads[{index}].allowed_vehicle_types must be an array or null"
+                f"{context}.allowed_vehicle_types must be an array or null"
             )
         roads.append(
             RoadSegment(
-                segment_id=_required(road, "id", f"roads[{index}]"),
-                source=_required(road, "source", f"roads[{index}]"),
-                target=_required(road, "target", f"roads[{index}]"),
-                travel_time_minutes=_required(road, "travel_time_minutes", f"roads[{index}]"),
+                segment_id=_required(road, "id", context),
+                source=_required(road, "source", context),
+                target=_required(road, "target", context),
+                travel_time_minutes=_required(road, "travel_time_minutes", context),
                 is_open=road.get("is_open", True),
                 allowed_vehicle_types=None if allowed is None else tuple(allowed),
             )
@@ -66,13 +97,15 @@ def engine_and_requests_from_dict(data: Any) -> tuple[EmergencyRoutingEngine, li
 
     requests: list[RouteRequest] = []
     for index, raw_request in enumerate(raw_requests):
-        request = _object(raw_request, f"requests[{index}]")
+        context = f"requests[{index}]"
+        request = _object(raw_request, context)
+        _reject_unknown_keys(request, REQUEST_KEYS, context)
         requests.append(
             RouteRequest(
-                request_id=_required(request, "id", f"requests[{index}]"),
-                origin=_required(request, "origin", f"requests[{index}]"),
-                destination=_required(request, "destination", f"requests[{index}]"),
-                vehicle_type=_required(request, "vehicle_type", f"requests[{index}]"),
+                request_id=_required(request, "id", context),
+                origin=_required(request, "origin", context),
+                destination=_required(request, "destination", context),
+                vehicle_type=_required(request, "vehicle_type", context),
                 emergency_level=request.get("emergency_level", 3),
             )
         )
@@ -83,16 +116,28 @@ def engine_and_requests_from_dict(data: Any) -> tuple[EmergencyRoutingEngine, li
 def load_scenario(path: str | Path) -> tuple[EmergencyRoutingEngine, list[RouteRequest]]:
     scenario_path = Path(path)
     try:
-        size = scenario_path.stat().st_size
-        if size > MAX_SCENARIO_BYTES:
-            raise ScenarioValidationError(
-                f"scenario file exceeds the {MAX_SCENARIO_BYTES // (1024 * 1024)} MiB size limit"
-            )
-        content = scenario_path.read_text(encoding="utf-8")
+        with scenario_path.open("rb") as source:
+            raw_content = source.read(MAX_SCENARIO_BYTES + 1)
     except OSError as exc:
         raise ScenarioValidationError(f"cannot read scenario file: {exc}") from exc
+
+    if len(raw_content) > MAX_SCENARIO_BYTES:
+        raise ScenarioValidationError(
+            f"scenario file exceeds the {MAX_SCENARIO_BYTES // (1024 * 1024)} MiB size limit"
+        )
     try:
-        data = json.loads(content)
+        content = raw_content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ScenarioValidationError(
+            f"scenario file is not valid UTF-8 at byte offset {exc.start}"
+        ) from exc
+
+    try:
+        data = json.loads(
+            content,
+            object_pairs_hook=_unique_object_pairs,
+            parse_constant=_reject_nonstandard_constant,
+        )
     except json.JSONDecodeError as exc:
         raise ScenarioValidationError(
             f"invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"

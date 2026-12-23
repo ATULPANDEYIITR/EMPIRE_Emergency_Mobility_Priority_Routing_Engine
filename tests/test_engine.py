@@ -1,8 +1,16 @@
+import math
+import random
+import tempfile
 import unittest
+from pathlib import Path
 
 from empire.engine import EmergencyRoutingEngine
 from empire.models import RoadSegment, RouteRequest, ScenarioValidationError
-from empire.scenario import engine_and_requests_from_dict
+from empire.scenario import (
+    MAX_SCENARIO_BYTES,
+    engine_and_requests_from_dict,
+    load_scenario,
+)
 
 
 class RoutingEngineTests(unittest.TestCase):
@@ -120,6 +128,96 @@ class RoutingEngineTests(unittest.TestCase):
     def test_scenario_requires_nodes_and_roads(self):
         with self.assertRaises(ScenarioValidationError):
             engine_and_requests_from_dict({"nodes": ["A"]})
+
+    def test_scenario_rejects_unknown_fields(self):
+        with self.assertRaisesRegex(ScenarioValidationError, "unsupported field"):
+            engine_and_requests_from_dict({"nodes": ["A"], "roads": [], "roadz": []})
+
+    def test_scenario_rejects_duplicate_json_keys(self):
+        payload = '{"nodes":["A"],"nodes":["B"],"roads":[]}'
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate.json"
+            path.write_text(payload, encoding="utf-8")
+            with self.assertRaisesRegex(ScenarioValidationError, "duplicate JSON object key"):
+                load_scenario(path)
+
+    def test_scenario_rejects_nonstandard_json_numbers(self):
+        payload = (
+            '{"nodes":["A","B"],"roads":[{"id":"R","source":"A","target":"B",'
+            '"travel_time_minutes":NaN}]}'
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "nan.json"
+            path.write_text(payload, encoding="utf-8")
+            with self.assertRaisesRegex(ScenarioValidationError, "invalid JSON numeric constant"):
+                load_scenario(path)
+
+    def test_scenario_rejects_invalid_utf8(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "invalid-utf8.json"
+            path.write_bytes(b'{"nodes":["A"],"roads":[]}'+bytes([0xFF]))
+            with self.assertRaisesRegex(ScenarioValidationError, "not valid UTF-8"):
+                load_scenario(path)
+
+    def test_scenario_file_size_is_enforced_during_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "large.json"
+            path.write_bytes(b" " * (MAX_SCENARIO_BYTES + 1))
+            with self.assertRaisesRegex(ScenarioValidationError, "exceeds the 5 MiB size limit"):
+                load_scenario(path)
+
+    def test_random_graph_distances_match_floyd_warshall(self):
+        generator = random.Random(20261223)
+        for graph_index in range(8):
+            nodes = [f"N{index}" for index in range(6)]
+            distances = [
+                [0.0 if source == target else math.inf for target in range(len(nodes))]
+                for source in range(len(nodes))
+            ]
+            roads = []
+            for source in range(len(nodes)):
+                for target in range(len(nodes)):
+                    if source != target and generator.random() < 0.32:
+                        duration = float(generator.randint(1, 15))
+                        roads.append(
+                            RoadSegment(
+                                f"G{graph_index}-R{source}-{target}",
+                                nodes[source],
+                                nodes[target],
+                                duration,
+                            )
+                        )
+                        distances[source][target] = min(distances[source][target], duration)
+
+            for middle in range(len(nodes)):
+                for source in range(len(nodes)):
+                    for target in range(len(nodes)):
+                        distances[source][target] = min(
+                            distances[source][target],
+                            distances[source][middle] + distances[middle][target],
+                        )
+
+            engine = EmergencyRoutingEngine(nodes, roads)
+            for source in range(len(nodes)):
+                for target in range(len(nodes)):
+                    plan = engine.plan_route(
+                        RouteRequest(
+                            f"G{graph_index}-{source}-{target}",
+                            nodes[source],
+                            nodes[target],
+                            "ambulance",
+                        )
+                    )
+                    expected = distances[source][target]
+                    if math.isinf(expected):
+                        self.assertEqual(plan.status, "unroutable")
+                    else:
+                        self.assertEqual(plan.status, "planned")
+                        self.assertAlmostEqual(
+                            plan.estimated_travel_time_minutes,
+                            expected,
+                            msg=f"graph {graph_index}, {nodes[source]} -> {nodes[target]}",
+                        )
 
 
 if __name__ == "__main__":
