@@ -9,7 +9,6 @@ from typing import Any
 from .engine import EmergencyRoutingEngine
 from .models import RoadSegment, RouteRequest, ScenarioValidationError
 
-
 MAX_SCENARIO_BYTES = 5 * 1024 * 1024
 MAX_NODES = 10_000
 MAX_ROADS = 50_000

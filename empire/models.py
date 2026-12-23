@@ -6,7 +6,6 @@ import math
 from dataclasses import dataclass
 from typing import Iterable
 
-
 VEHICLE_TYPES = frozenset({"ambulance", "fire", "police", "rescue", "other"})
 VEHICLE_TIE_BREAKER = {
     "ambulance": 4,

@@ -7,7 +7,13 @@ import math
 from collections import defaultdict
 from typing import Iterable
 
-from .models import RoadSegment, RoutePlan, RouteRequest, ScenarioValidationError, validate_unique_texts
+from .models import (
+    RoadSegment,
+    RoutePlan,
+    RouteRequest,
+    ScenarioValidationError,
+    validate_unique_texts,
+)
 
 
 class EmergencyRoutingEngine:
