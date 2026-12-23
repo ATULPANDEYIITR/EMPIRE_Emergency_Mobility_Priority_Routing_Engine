@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <queue>
 #include <stdexcept>
@@ -29,6 +30,22 @@ struct Route {
     std::vector<std::string> nodes;
     std::vector<std::string> road_ids;
     double estimated_travel_time_minutes{};
+};
+
+struct RouteRequest {
+    std::string request_id;
+    std::string origin;
+    std::string destination;
+    std::string vehicle_type;
+    int emergency_level{3};
+};
+
+struct RoutePlan {
+    std::string request_id;
+    std::string vehicle_type;
+    int emergency_level{};
+    int priority_score{};
+    Route route;
 };
 
 class RoutingEngine {
@@ -179,6 +196,45 @@ public:
                      final_label->second.distance};
     }
 
+    std::vector<RoutePlan> plan_batch(const std::vector<RouteRequest>& requests) const {
+        std::vector<std::pair<std::size_t, RouteRequest>> ordered;
+        ordered.reserve(requests.size());
+        std::unordered_set<std::string> request_ids;
+
+        for (std::size_t index = 0; index < requests.size(); ++index) {
+            const auto& request = requests[index];
+            validate_request(request);
+            if (!request_ids.insert(request.request_id).second) {
+                throw std::invalid_argument("duplicate request id: " + request.request_id);
+            }
+            ordered.emplace_back(index, request);
+        }
+
+        std::stable_sort(
+            ordered.begin(), ordered.end(),
+            [](const auto& left, const auto& right) {
+                return priority_score(left.second) > priority_score(right.second);
+            });
+
+        std::vector<RoutePlan> plans;
+        plans.reserve(ordered.size());
+        for (const auto& item : ordered) {
+            const auto& request = item.second;
+            plans.push_back(RoutePlan{
+                request.request_id,
+                request.vehicle_type,
+                request.emergency_level,
+                priority_score(request),
+                plan_route(request.origin, request.destination, request.vehicle_type),
+            });
+        }
+        return plans;
+    }
+
+    static int priority_score(const RouteRequest& request) {
+        return request.emergency_level * 100 + vehicle_priority(request.vehicle_type);
+    }
+
 private:
     static void validate_text(const std::string& value, const std::string& field) {
         if (value.empty() || value.find_first_not_of(" \t\n\r") == std::string::npos) {
@@ -191,6 +247,41 @@ private:
             "ambulance", "fire", "police", "rescue", "other"};
         if (supported.count(vehicle_type) == 0U) {
             throw std::invalid_argument("unsupported vehicle type: " + vehicle_type);
+        }
+    }
+
+    static int vehicle_priority(const std::string& vehicle_type) {
+        if (vehicle_type == "ambulance") {
+            return 4;
+        }
+        if (vehicle_type == "fire") {
+            return 3;
+        }
+        if (vehicle_type == "police") {
+            return 2;
+        }
+        if (vehicle_type == "rescue") {
+            return 1;
+        }
+        if (vehicle_type == "other") {
+            return 0;
+        }
+        throw std::invalid_argument("unsupported vehicle type: " + vehicle_type);
+    }
+
+    void validate_request(const RouteRequest& request) const {
+        validate_text(request.request_id, "request id");
+        validate_text(request.origin, "request origin");
+        validate_text(request.destination, "request destination");
+        validate_vehicle_type(request.vehicle_type);
+        if (request.emergency_level < 1 || request.emergency_level > 5) {
+            throw std::invalid_argument("emergency level must be an integer from 1 to 5");
+        }
+        if (nodes_.count(request.origin) == 0U) {
+            throw std::invalid_argument("unknown origin node: " + request.origin);
+        }
+        if (nodes_.count(request.destination) == 0U) {
+            throw std::invalid_argument("unknown destination node: " + request.destination);
         }
     }
 

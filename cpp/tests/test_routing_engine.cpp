@@ -14,6 +14,17 @@ void expect(bool condition, const std::string& message) {
     }
 }
 
+template <typename Function>
+void expect_invalid_argument(Function&& operation, const std::string& message) {
+    bool rejected = false;
+    try {
+        operation();
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+    expect(rejected, message);
+}
+
 void test_fastest_route() {
     const empire::RoutingEngine engine(
         {"A", "B", "C", "D"},
@@ -65,14 +76,73 @@ void test_same_node_and_unreachable() {
 }
 
 void test_invalid_road_cost_rejected() {
-    bool rejected = false;
-    try {
-        const empire::RoutingEngine engine({"A", "B"}, {{"bad", "A", "B", 0.0, true, {}}});
-        (void)engine;
-    } catch (const std::invalid_argument&) {
-        rejected = true;
+    expect_invalid_argument(
+        [] {
+            const empire::RoutingEngine engine({"A", "B"}, {{"bad", "A", "B", 0.0, true, {}}});
+            (void)engine;
+        },
+        "zero road cost must be rejected");
+}
+
+void test_batch_priority_and_stable_ties() {
+    const empire::RoutingEngine engine(
+        {"A", "B"}, {{"A-B", "A", "B", 2.0, true, {}}});
+    const std::vector<empire::RouteRequest> requests{
+        {"POL-4", "A", "B", "police", 4},
+        {"AMB-4-A", "A", "B", "ambulance", 4},
+        {"OTHER-3", "A", "B", "other", 3},
+        {"AMB-5", "A", "B", "ambulance", 5},
+        {"FIRE-4", "A", "B", "fire", 4},
+        {"AMB-4-B", "A", "B", "ambulance", 4},
+    };
+
+    const auto plans = engine.plan_batch(requests);
+    const std::vector<std::string> expected{
+        "AMB-5", "AMB-4-A", "AMB-4-B", "FIRE-4", "POL-4", "OTHER-3"};
+    expect(plans.size() == expected.size(), "batch plan count is incorrect");
+    for (std::size_t index = 0; index < expected.size(); ++index) {
+        expect(plans[index].request_id == expected[index], "batch priority order is incorrect");
+        expect(plans[index].route.reachable, "batch route should be reachable");
     }
-    expect(rejected, "zero road cost must be rejected");
+    expect(plans[0].priority_score == 504, "ambulance level-five priority score is incorrect");
+    expect(plans[3].priority_score == 403, "fire priority score is incorrect");
+}
+
+void test_batch_keeps_unroutable_requests() {
+    const empire::RoutingEngine engine(
+        {"A", "B"}, {{"A-B", "A", "B", 2.0, true, {}}});
+    const auto plans = engine.plan_batch({
+        {"RETURN", "B", "A", "ambulance", 5},
+        {"OUTBOUND", "A", "B", "police", 2},
+    });
+    expect(plans.size() == 2U, "unroutable requests must remain in the result");
+    expect(plans[0].request_id == "RETURN" && !plans[0].route.reachable,
+           "unroutable high-priority request was not reported correctly");
+    expect(plans[1].request_id == "OUTBOUND" && plans[1].route.reachable,
+           "reachable lower-priority request was not reported correctly");
+}
+
+void test_batch_rejects_invalid_requests() {
+    const empire::RoutingEngine engine(
+        {"A", "B"}, {{"A-B", "A", "B", 2.0, true, {}}});
+
+    expect_invalid_argument(
+        [&engine] {
+            (void)engine.plan_batch({
+                {"DUP", "A", "B", "ambulance", 3},
+                {"DUP", "A", "B", "police", 2},
+            });
+        },
+        "duplicate request ids must be rejected");
+    expect_invalid_argument(
+        [&engine] { (void)engine.plan_batch({{"BAD", "A", "B", "ambulance", 6}}); },
+        "out-of-range emergency levels must be rejected");
+    expect_invalid_argument(
+        [&engine] { (void)engine.plan_batch({{"BAD", "X", "B", "ambulance", 3}}); },
+        "unknown request origins must be rejected");
+    expect_invalid_argument(
+        [&engine] { (void)engine.plan_batch({{"BAD", "A", "B", "taxi", 3}}); },
+        "unsupported vehicle classes must be rejected");
 }
 
 }  // namespace
@@ -84,6 +154,9 @@ int main() {
         test_deterministic_tie_break();
         test_same_node_and_unreachable();
         test_invalid_road_cost_rejected();
+        test_batch_priority_and_stable_ties();
+        test_batch_keeps_unroutable_requests();
+        test_batch_rejects_invalid_requests();
         std::cout << "All EMPIRE C++ tests passed.\n";
         return 0;
     } catch (const std::exception& error) {

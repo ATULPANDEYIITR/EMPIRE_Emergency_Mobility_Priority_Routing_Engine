@@ -16,31 +16,40 @@ int main() {
              {"ambulance", "fire", "police", "rescue"}},
         };
         const empire::RoutingEngine engine(nodes, roads);
-        const auto route = engine.plan_route("District Hospital", "Incident Site", "ambulance");
+        const std::vector<empire::RouteRequest> requests{
+            {"AMB-001", "District Hospital", "Incident Site", "ambulance", 5},
+            {"FIRE-001", "District Hospital", "Incident Site", "fire", 4},
+            {"POL-001", "Hazratganj Junction", "Incident Site", "police", 2},
+        };
+        const auto plans = engine.plan_batch(requests);
 
-        if (!route.reachable) {
-            std::cerr << "No feasible route found.\n";
-            return 1;
-        }
-
-        std::cout << "EMPIRE offline emergency mobility routing demo\n";
-        std::cout << "Route: ";
-        for (std::size_t index = 0; index < route.nodes.size(); ++index) {
-            if (index != 0U) {
-                std::cout << " -> ";
+        std::cout << "EMPIRE offline emergency mobility priority demo\n";
+        for (const auto& plan : plans) {
+            std::cout << "\nRequest " << plan.request_id << " (" << plan.vehicle_type
+                      << ", severity " << plan.emergency_level << ", priority "
+                      << plan.priority_score << ")\n";
+            if (!plan.route.reachable) {
+                std::cout << "  Status: unroutable\n";
+                continue;
             }
-            std::cout << route.nodes[index];
-        }
-        std::cout << "\nRoad segments: ";
-        for (std::size_t index = 0; index < route.road_ids.size(); ++index) {
-            if (index != 0U) {
-                std::cout << ", ";
+            std::cout << "  Route: ";
+            for (std::size_t index = 0; index < plan.route.nodes.size(); ++index) {
+                if (index != 0U) {
+                    std::cout << " -> ";
+                }
+                std::cout << plan.route.nodes[index];
             }
-            std::cout << route.road_ids[index];
+            std::cout << "\n  Road segments: ";
+            for (std::size_t index = 0; index < plan.route.road_ids.size(); ++index) {
+                if (index != 0U) {
+                    std::cout << ", ";
+                }
+                std::cout << plan.route.road_ids[index];
+            }
+            std::cout << "\n  Estimated travel time: " << std::fixed << std::setprecision(1)
+                      << plan.route.estimated_travel_time_minutes << " minutes\n";
         }
-        std::cout << "\nEstimated travel time: " << std::fixed << std::setprecision(1)
-                  << route.estimated_travel_time_minutes << " minutes\n";
-        std::cout << "Live traffic: not connected | Dispatch: not executed\n";
+        std::cout << "\nLive traffic: not connected | Dispatch: not executed\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "EMPIRE error: " << error.what() << '\n';
