@@ -28,7 +28,7 @@ int main() {
             std::cout << "\nRequest " << plan.request_id << " (" << plan.vehicle_type
                       << ", severity " << plan.emergency_level << ", priority "
                       << plan.priority_score << ")\n";
-            if (!plan.route.reachable) {
+            if (!plan.route.reachable || !plan.route.estimated_travel_time_minutes.has_value()) {
                 std::cout << "  Status: unroutable\n";
                 continue;
             }
@@ -47,7 +47,7 @@ int main() {
                 std::cout << plan.route.road_ids[index];
             }
             std::cout << "\n  Estimated travel time: " << std::fixed << std::setprecision(1)
-                      << plan.route.estimated_travel_time_minutes << " minutes\n";
+                      << *plan.route.estimated_travel_time_minutes << " minutes\n";
         }
         std::cout << "\nLive traffic: not connected | Dispatch: not executed\n";
         return 0;

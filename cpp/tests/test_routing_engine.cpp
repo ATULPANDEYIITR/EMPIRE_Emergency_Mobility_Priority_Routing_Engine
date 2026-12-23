@@ -36,7 +36,8 @@ void test_fastest_route() {
     expect(route.reachable, "fastest route should be reachable");
     expect(route.nodes == std::vector<std::string>({"A", "B", "D"}), "wrong route nodes");
     expect(route.road_ids == std::vector<std::string>({"A-B", "B-D"}), "wrong road ids");
-    expect(std::abs(route.estimated_travel_time_minutes - 4.0) < 1e-9, "wrong travel time");
+    expect(route.estimated_travel_time_minutes.has_value(), "reachable route must include a travel-time estimate");
+    expect(std::abs(*route.estimated_travel_time_minutes - 4.0) < 1e-9, "wrong travel time");
 }
 
 void test_closed_road_and_vehicle_access() {
@@ -70,7 +71,11 @@ void test_same_node_and_unreachable() {
     const auto same = engine.plan_route("A", "A", "police");
     expect(same.reachable && same.nodes == std::vector<std::string>({"A"}),
            "same-node route should be an empty trip");
-    expect(same.estimated_travel_time_minutes == 0.0, "same-node route should cost zero");
+    expect(same.estimated_travel_time_minutes.has_value() && *same.estimated_travel_time_minutes == 0.0,
+           "same-node route should cost zero");
+    const auto unreachable = engine.plan_route("B", "A", "police");
+    expect(!unreachable.reachable && !unreachable.estimated_travel_time_minutes.has_value(),
+           "unreachable route must not report a zero-minute estimate");
     expect(!engine.plan_route("B", "A", "police").reachable,
            "directed graph should not create a reverse road");
 }
@@ -116,7 +121,8 @@ void test_batch_keeps_unroutable_requests() {
         {"OUTBOUND", "A", "B", "police", 2},
     });
     expect(plans.size() == 2U, "unroutable requests must remain in the result");
-    expect(plans[0].request_id == "RETURN" && !plans[0].route.reachable,
+    expect(plans[0].request_id == "RETURN" && !plans[0].route.reachable &&
+               !plans[0].route.estimated_travel_time_minutes.has_value(),
            "unroutable high-priority request was not reported correctly");
     expect(plans[1].request_id == "OUTBOUND" && plans[1].route.reachable,
            "reachable lower-priority request was not reported correctly");

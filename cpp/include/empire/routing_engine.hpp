@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <queue>
 #include <stdexcept>
 #include <string>
@@ -29,7 +30,7 @@ struct Route {
     bool reachable{false};
     std::vector<std::string> nodes;
     std::vector<std::string> road_ids;
-    double estimated_travel_time_minutes{};
+    std::optional<double> estimated_travel_time_minutes;
 };
 
 struct RouteRequest {
@@ -108,7 +109,7 @@ public:
             throw std::invalid_argument("unknown destination node: " + destination);
         }
         if (origin == destination) {
-            return Route{true, {origin}, {}, 0.0};
+            return Route{true, {origin}, {}, std::optional<double>{0.0}};
         }
 
         struct Label {
@@ -193,7 +194,7 @@ public:
         std::reverse(reverse_nodes.begin(), reverse_nodes.end());
         std::reverse(reverse_roads.begin(), reverse_roads.end());
         return Route{true, std::move(reverse_nodes), std::move(reverse_roads),
-                     final_label->second.distance};
+                     std::optional<double>{final_label->second.distance}};
     }
 
     std::vector<RoutePlan> plan_batch(const std::vector<RouteRequest>& requests) const {
