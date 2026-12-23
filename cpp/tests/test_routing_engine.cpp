@@ -76,8 +76,6 @@ void test_same_node_and_unreachable() {
     const auto unreachable = engine.plan_route("B", "A", "police");
     expect(!unreachable.reachable && !unreachable.estimated_travel_time_minutes.has_value(),
            "unreachable route must not report a zero-minute estimate");
-    expect(!engine.plan_route("B", "A", "police").reachable,
-           "directed graph should not create a reverse road");
 }
 
 void test_invalid_road_cost_rejected() {

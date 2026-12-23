@@ -198,8 +198,8 @@ public:
     }
 
     std::vector<RoutePlan> plan_batch(const std::vector<RouteRequest>& requests) const {
-        std::vector<std::pair<std::size_t, RouteRequest>> ordered;
-        ordered.reserve(requests.size());
+        std::vector<std::size_t> ordered_indices;
+        ordered_indices.reserve(requests.size());
         std::unordered_set<std::string> request_ids;
 
         for (std::size_t index = 0; index < requests.size(); ++index) {
@@ -208,19 +208,19 @@ public:
             if (!request_ids.insert(request.request_id).second) {
                 throw std::invalid_argument("duplicate request id: " + request.request_id);
             }
-            ordered.emplace_back(index, request);
+            ordered_indices.push_back(index);
         }
 
         std::stable_sort(
-            ordered.begin(), ordered.end(),
-            [](const auto& left, const auto& right) {
-                return priority_score(left.second) > priority_score(right.second);
+            ordered_indices.begin(), ordered_indices.end(),
+            [&requests](std::size_t left, std::size_t right) {
+                return priority_score(requests[left]) > priority_score(requests[right]);
             });
 
         std::vector<RoutePlan> plans;
-        plans.reserve(ordered.size());
-        for (const auto& item : ordered) {
-            const auto& request = item.second;
+        plans.reserve(ordered_indices.size());
+        for (const auto index : ordered_indices) {
+            const auto& request = requests[index];
             plans.push_back(RoutePlan{
                 request.request_id,
                 request.vehicle_type,
