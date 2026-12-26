@@ -30,9 +30,34 @@ class MigrationTests(unittest.TestCase):
             }
             self.assertIn("scenarios", tables)
             self.assertIn("audit_events", tables)
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
         finally:
             connection.close()
+
+    def test_scenario_revision_column_is_added_with_initial_value(self):
+        connection = self.connect()
+        connection.execute(
+            """
+            CREATE TABLE scenarios (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                scenario_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "INSERT INTO scenarios VALUES (?, ?, ?, ?, ?)",
+            ("legacy", "Legacy", "{}", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
+        )
+        connection.commit()
+        self.assertEqual(apply_migrations(connection), 3)
+        revision = connection.execute(
+            "SELECT revision FROM scenarios WHERE id = 'legacy'"
+        ).fetchone()[0]
+        self.assertEqual(revision, 1)
+        connection.close()
 
     def test_legacy_scenario_table_is_preserved_and_upgraded(self):
         connection = self.connect()
@@ -81,7 +106,7 @@ class MigrationTests(unittest.TestCase):
         store = ScenarioStore(self.database)
         self.assertTrue(store.ping())
         with sqlite3.connect(self.database) as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
 
 
 if __name__ == "__main__":
