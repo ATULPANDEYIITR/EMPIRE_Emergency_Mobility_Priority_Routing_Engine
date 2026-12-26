@@ -127,7 +127,9 @@ class ScenarioStore:
             ).fetchone()
         return None if row is None else self._record(row, include_scenario=True)
 
-    def create_scenario(self, name: str, scenario: dict[str, Any]) -> dict[str, Any]:
+    def create_scenario(
+        self, name: str, scenario: dict[str, Any], *, request_id: str | None = None
+    ) -> dict[str, Any]:
         scenario_id = str(uuid.uuid4())
         timestamp = self._now()
         serialized = self._serialize(scenario)
@@ -137,6 +139,11 @@ class ScenarioStore:
                 "VALUES (?, ?, ?, ?, ?)",
                 (scenario_id, name, serialized, timestamp, timestamp),
             )
+            if request_id is not None:
+                self._insert_audit_event(
+                    connection, "scenario.created", request_id,
+                    scenario_id=scenario_id, metadata={"name": name},
+                )
         return {
             "id": scenario_id,
             "name": name,
@@ -146,7 +153,7 @@ class ScenarioStore:
         }
 
     def update_scenario(
-        self, scenario_id: str, name: str, scenario: dict[str, Any]
+        self, scenario_id: str, name: str, scenario: dict[str, Any], *, request_id: str | None = None
     ) -> dict[str, Any] | None:
         timestamp = self._now()
         serialized = self._serialize(scenario)
@@ -157,12 +164,22 @@ class ScenarioStore:
             )
             if cursor.rowcount != 1:
                 return None
+            if request_id is not None:
+                self._insert_audit_event(
+                    connection, "scenario.updated", request_id,
+                    scenario_id=scenario_id, metadata={"name": name},
+                )
         return self.get_scenario(scenario_id)
 
-    def delete_scenario(self, scenario_id: str) -> bool:
+    def delete_scenario(self, scenario_id: str, *, request_id: str | None = None) -> bool:
         with self._connection() as connection:
             cursor = connection.execute("DELETE FROM scenarios WHERE id = ?", (scenario_id,))
-        return cursor.rowcount == 1
+            deleted = cursor.rowcount == 1
+            if deleted and request_id is not None:
+                self._insert_audit_event(
+                    connection, "scenario.deleted", request_id, scenario_id=scenario_id
+                )
+        return deleted
 
     @staticmethod
     def _audit_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]:
@@ -178,8 +195,9 @@ class ScenarioStore:
             raise ValueError("audit metadata exceeds the 4 KiB limit")
         return json.loads(encoded)
 
-    def record_audit_event(
+    def _insert_audit_event(
         self,
+        connection: sqlite3.Connection,
         event_type: str,
         request_id: str,
         *,
@@ -206,22 +224,31 @@ class ScenarioStore:
         serialized = json.dumps(
             safe_metadata, ensure_ascii=False, allow_nan=False, separators=(",", ":")
         )
-        with self._connection() as connection:
-            connection.execute(
-                "INSERT INTO audit_events "
-                "(id, created_at, request_id, event_type, scenario_id, outcome, metadata_json) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (
-                    event["id"],
-                    event["created_at"],
-                    request_id,
-                    event_type,
-                    scenario_id,
-                    outcome,
-                    serialized,
-                ),
-            )
+        connection.execute(
+            "INSERT INTO audit_events "
+            "(id, created_at, request_id, event_type, scenario_id, outcome, metadata_json) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                event["id"], event["created_at"], request_id, event_type,
+                scenario_id, outcome, serialized,
+            ),
+        )
         return event
+
+    def record_audit_event(
+        self,
+        event_type: str,
+        request_id: str,
+        *,
+        outcome: str = "success",
+        scenario_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        with self._connection() as connection:
+            return self._insert_audit_event(
+                connection, event_type, request_id, outcome=outcome,
+                scenario_id=scenario_id, metadata=metadata,
+            )
 
     def list_audit_events(
         self,
