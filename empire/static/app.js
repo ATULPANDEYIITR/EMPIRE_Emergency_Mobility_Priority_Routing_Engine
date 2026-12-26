@@ -14,7 +14,7 @@ const SAMPLE_SCENARIO = {
   ]
 };
 
-const state = { selectedId: null, scenarios: [], token: sessionStorage.getItem("empire-api-token") || "" };
+const state = { selectedId: null, revision: null, scenarios: [], token: sessionStorage.getItem("empire-api-token") || "" };
 const byId = (id) => document.getElementById(id);
 const nameInput = byId("scenario-name");
 const jsonInput = byId("scenario-json");
@@ -51,6 +51,7 @@ async function api(path, options = {}) {
       ? payload.error.message
       : (typeof payload.detail === "string" ? payload.detail : `Request failed (${response.status})`);
     const error = new Error(detail);
+    error.status = response.status;
     error.requestId = typeof payload.error?.request_id === "string" ? payload.error.request_id : "";
     throw error;
   }
@@ -75,7 +76,7 @@ function renderScenarioList() {
     const title = document.createElement("strong");
     title.textContent = scenario.name;
     const meta = document.createElement("small");
-    meta.textContent = `Updated ${new Date(scenario.updated_at).toLocaleString()}`;
+    meta.textContent = `Updated ${new Date(scenario.updated_at).toLocaleString()} · revision ${scenario.revision}`;
     button.append(title, meta);
     button.addEventListener("click", () => loadScenario(scenario.id));
     list.append(button);
@@ -92,6 +93,7 @@ async function loadScenario(id) {
   try {
     const record = await api(`/api/v1/scenarios/${encodeURIComponent(id)}`);
     state.selectedId = record.id;
+    state.revision = record.revision;
     nameInput.value = record.name;
     setEditorScenario(record.scenario);
     byId("editor-title").textContent = "Edit scenario";
@@ -107,6 +109,7 @@ async function loadScenario(id) {
 
 function newScenario() {
   state.selectedId = null;
+  state.revision = null;
   nameInput.value = "New scenario";
   setEditorScenario(SAMPLE_SCENARIO);
   byId("editor-title").textContent = "Create a scenario";
@@ -201,7 +204,13 @@ async function saveScenario() {
     throw new Error(`Invalid JSON: ${error.message}`);
   }
   if (!nameInput.value.trim()) throw new Error("Enter a scenario name.");
-  const payload = { name: nameInput.value.trim(), scenario };
+  const payload = {
+    name: nameInput.value.trim(),
+    scenario,
+    ...(state.selectedId && Number.isInteger(state.revision)
+      ? { expected_revision: state.revision }
+      : {})
+  };
   const record = state.selectedId
     ? await api(`/api/v1/scenarios/${encodeURIComponent(state.selectedId)}`, {
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
@@ -210,6 +219,7 @@ async function saveScenario() {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
       });
   state.selectedId = record.id;
+  state.revision = record.revision;
   nameInput.value = record.name;
   byId("editor-title").textContent = "Edit scenario";
   byId("delete-scenario").disabled = false;
