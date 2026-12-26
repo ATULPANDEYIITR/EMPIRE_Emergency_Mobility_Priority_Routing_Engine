@@ -23,7 +23,11 @@ from .request_context import RequestIdMiddleware
 from .reporting import plan_summary, plans_to_csv
 from .scenario_transfer import ScenarioTransferError, export_scenario, import_scenario
 from .scenario import engine_and_requests_from_dict
-from .store import ScenarioRevisionConflictError, ScenarioStore
+from .store import (
+    IdempotencyConflictError,
+    ScenarioRevisionConflictError,
+    ScenarioStore,
+)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 _ENV_UNSET = object()
@@ -223,13 +227,29 @@ def create_app(
         dependencies=[Depends(require_api_token)],
     )
     def create_scenario(
-        payload: ScenarioSubmission, request: Request, response: Response
+        payload: ScenarioSubmission,
+        request: Request,
+        response: Response,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     ) -> dict[str, Any]:
         _validate_scenario(payload.scenario)
-        record = app.state.store.create_scenario(
-            payload.name, payload.scenario, request_id=request.state.request_id
-        )
+        if idempotency_key is None:
+            record = app.state.store.create_scenario(
+                payload.name, payload.scenario, request_id=request.state.request_id
+            )
+            replayed = False
+        else:
+            try:
+                record, replayed = app.state.store.create_scenario_idempotent(
+                    payload.name,
+                    payload.scenario,
+                    idempotency_key,
+                    request_id=request.state.request_id,
+                )
+            except IdempotencyConflictError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
         response.headers["ETag"] = f'"{record["revision"]}"'
+        response.headers["Idempotency-Replayed"] = "true" if replayed else "false"
         return record
 
     @app.get(
