@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping
 
@@ -25,10 +25,10 @@ def _parse_hosts(raw: str | None) -> tuple[str, ...]:
 
 @dataclass(frozen=True, slots=True)
 class AppSettings:
-    """Immutable, validated settings; secrets are intentionally excluded from repr."""
+    """Immutable settings; bearer token values are excluded from object repr."""
 
     database_path: Path
-    api_token: str | None
+    api_token: str | None = field(repr=False)
     allowed_hosts: tuple[str, ...]
     max_api_body_bytes: int = DEFAULT_MAX_API_BODY_BYTES
 
