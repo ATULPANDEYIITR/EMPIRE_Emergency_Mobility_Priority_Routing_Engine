@@ -24,6 +24,10 @@ For a graph with V locations and E roads, each route calculation uses a binary h
 - `empire/engine.py`: Python graph and routing algorithm.
 - `empire/scenario.py`: strict JSON loading, schema alignment, and byte/collection bounds.
 - `empire/cli.py`: CLI and JSON serialization.
+- `empire/store.py`: SQLite repository for validated scenario documents.
+- `empire/api.py`: optional FastAPI web/API layer, validation boundary, and operations endpoints.
+- `empire/server.py`: web server console entry point.
+- `empire/static/`: packaged browser UI assets.
 - `schemas/scenario.schema.json`: external scenario contract.
 - `cpp/include/empire/routing_engine.hpp`: C++17 routing and batch-priority engine.
 - `tests/` and `cpp/tests/`: Python and C++ verification.

@@ -158,6 +158,17 @@ The CLI reads the road network and requests from scenario JSON. The optional web
 - `cpp/include/empire/routing_engine.hpp` contains the reusable C++17 routing and batch-priority engine.
 - `cpp/src/` contains the C++ demonstration application.
 - `tests/` and `cpp/tests/` cover routing, input validation, restrictions, deterministic tie-breaking, priority ordering, schema validation, CLI behavior, API persistence/authentication, and web readiness.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Application and API user guide](docs/application.md)
+- [Database schema and backup](docs/database.md)
+- [Developer guide](docs/developer.md)
+- [Deployment](docs/deployment.md)
+- [Security](docs/security.md)
+- [Safety boundaries](docs/safety.md)
+- [Implementation plan](PLAN.md) and [development progress](PROGRESS.md)
 - `docs/architecture.md` describes the design. `docs/safety.md` documents operating assumptions and boundaries.
 
 ## Container image
