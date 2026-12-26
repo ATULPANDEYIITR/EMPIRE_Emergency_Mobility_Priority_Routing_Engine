@@ -218,9 +218,11 @@ def create_app(
         tags=["scenarios"],
         dependencies=[Depends(require_api_token)],
     )
-    def create_scenario(payload: ScenarioSubmission) -> dict[str, Any]:
+    def create_scenario(payload: ScenarioSubmission, request: Request) -> dict[str, Any]:
         _validate_scenario(payload.scenario)
-        return app.state.store.create_scenario(payload.name, payload.scenario)
+        return app.state.store.create_scenario(
+            payload.name, payload.scenario, request_id=request.state.request_id
+        )
 
     @app.get(
         "/api/v1/scenarios/{scenario_id}",
@@ -238,10 +240,13 @@ def create_app(
         tags=["scenarios"],
         dependencies=[Depends(require_api_token)],
     )
-    def update_scenario(scenario_id: str, payload: ScenarioSubmission) -> dict[str, Any]:
+    def update_scenario(
+        scenario_id: str, payload: ScenarioSubmission, request: Request
+    ) -> dict[str, Any]:
         _validate_scenario(payload.scenario)
         record = app.state.store.update_scenario(
-            scenario_id, payload.name, payload.scenario
+            scenario_id, payload.name, payload.scenario,
+            request_id=request.state.request_id,
         )
         if record is None:
             raise HTTPException(status_code=404, detail="Scenario not found.")
@@ -253,8 +258,10 @@ def create_app(
         tags=["scenarios"],
         dependencies=[Depends(require_api_token)],
     )
-    def delete_scenario(scenario_id: str) -> None:
-        if not app.state.store.delete_scenario(scenario_id):
+    def delete_scenario(scenario_id: str, request: Request) -> None:
+        if not app.state.store.delete_scenario(
+            scenario_id, request_id=request.state.request_id
+        ):
             raise HTTPException(status_code=404, detail="Scenario not found.")
         return None
 
@@ -263,23 +270,56 @@ def create_app(
         tags=["routing"],
         dependencies=[Depends(require_api_token)],
     )
-    def plan_scenario(scenario_id: str) -> dict[str, Any]:
+    def plan_scenario(scenario_id: str, request: Request) -> dict[str, Any]:
         record = app.state.store.get_scenario(scenario_id)
         if record is None:
             raise HTTPException(status_code=404, detail="Scenario not found.")
         engine, requests = _build_scenario(record["scenario"])
         plans = engine.plan_batch(requests)
+        summary = {
+            "total": len(plans),
+            "planned": sum(plan.status == "planned" for plan in plans),
+            "unroutable": sum(plan.status == "unroutable" for plan in plans),
+        }
+        app.state.store.record_audit_event(
+            "route.planned",
+            request.state.request_id,
+            scenario_id=scenario_id,
+            metadata={
+                "route_count": summary["total"],
+                "planned_count": summary["planned"],
+                "unroutable_count": summary["unroutable"],
+            },
+        )
         return {
             "scenario_id": scenario_id,
             "scenario_name": record["name"],
             "live_traffic_used": False,
             "dispatch_executed": False,
             "plans": [plan.to_dict() for plan in plans],
-            "summary": {
-                "total": len(plans),
-                "planned": sum(plan.status == "planned" for plan in plans),
-                "unroutable": sum(plan.status == "unroutable" for plan in plans),
-            },
+            "summary": summary,
+        }
+
+    @app.get(
+        "/api/v1/audit",
+        tags=["operations"],
+        dependencies=[Depends(require_api_token)],
+    )
+    def list_audit_events(
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        scenario_id: str | None = Query(default=None, max_length=64),
+    ) -> dict[str, Any]:
+        items = app.state.store.list_audit_events(
+            limit=limit, offset=offset, scenario_id=scenario_id
+        )
+        count = app.state.store.count_audit_events(scenario_id=scenario_id)
+        return {
+            "items": items,
+            "count": count,
+            "limit": limit,
+            "offset": offset,
+            "scenario_id": scenario_id,
         }
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
