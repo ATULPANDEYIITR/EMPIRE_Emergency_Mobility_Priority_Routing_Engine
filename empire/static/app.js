@@ -47,8 +47,12 @@ async function api(path, options = {}) {
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const detail = typeof payload.detail === "string" ? payload.detail : `Request failed (${response.status})`;
-    throw new Error(detail);
+    const detail = typeof payload.error?.message === "string"
+      ? payload.error.message
+      : (typeof payload.detail === "string" ? payload.detail : `Request failed (${response.status})`);
+    const error = new Error(detail);
+    error.requestId = typeof payload.error?.request_id === "string" ? payload.error.request_id : "";
+    throw error;
   }
   return payload;
 }
