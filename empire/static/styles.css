@@ -128,3 +128,6 @@ td { font-size: 10px; color: #d7e1ea; padding: 12px 10px; border-bottom: 1px sol
 .diagnostics-panel h3 { margin: 0 0 11px; font-size: 12px; }
 .diagnostics-warnings { padding-left: 18px; margin: 8px 0 0; color: var(--warning); font-size: 10px; line-height: 1.6; }
 .diagnostics-warnings li + li { margin-top: 4px; }
+
+.audit-panel { margin-top: 15px; }
+.audit-panel table { min-width: 720px; }
