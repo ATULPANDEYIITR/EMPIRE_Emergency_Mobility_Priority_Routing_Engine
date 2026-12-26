@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hmac
-from dataclasses import replace
+import os
 from pathlib import Path
 from typing import Any
 
@@ -13,12 +13,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .config import AppSettings
 from .models import ScenarioValidationError
+from .request_context import RequestIdMiddleware
 from .scenario import engine_and_requests_from_dict
 from .store import ScenarioStore
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+MAX_API_BODY_BYTES = 6 * 1024 * 1024
 _ENV_UNSET = object()
 
 
@@ -29,21 +30,28 @@ class ScenarioSubmission(BaseModel):
     scenario: dict[str, Any]
 
 
+def _allowed_hosts(value: str | None) -> list[str]:
+    if value is None:
+        return ["localhost", "127.0.0.1"]
+    hosts = [host.strip() for host in value.split(",") if host.strip()]
+    return hosts or ["localhost", "127.0.0.1"]
+
+
 def create_app(
     *,
     database_path: str | Path | None = None,
     api_token: str | None | object = _ENV_UNSET,
     allowed_hosts: list[str] | None = None,
-    settings: AppSettings | None = None,
 ) -> FastAPI:
     """Create an application instance; arguments make tests isolated and repeatable."""
-    selected_settings = settings or AppSettings.from_env()
-    if database_path is not None:
-        selected_settings = replace(selected_settings, database_path=Path(database_path))
-    if api_token is not _ENV_UNSET:
-        selected_settings = replace(selected_settings, api_token=api_token)
-    if allowed_hosts is not None:
-        selected_settings = replace(selected_settings, allowed_hosts=tuple(allowed_hosts))
+    selected_path = database_path or os.getenv("EMPIRE_DB_PATH", "./data/empire.sqlite3")
+    selected_token = os.getenv("EMPIRE_API_TOKEN") if api_token is _ENV_UNSET else api_token
+    if selected_token == "":
+        selected_token = None
+    if selected_token is not None and (
+        not isinstance(selected_token, str) or len(selected_token) < 32
+    ):
+        raise ValueError("EMPIRE_API_TOKEN must contain at least 32 characters when configured")
 
     app = FastAPI(
         title="EMPIRE",
@@ -53,13 +61,12 @@ def create_app(
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
-    app.state.settings = selected_settings
-    app.state.store = ScenarioStore(selected_settings.database_path)
-    app.state.api_token = selected_settings.api_token
+    app.state.store = ScenarioStore(selected_path)
+    app.state.api_token = selected_token
 
     app.add_middleware(
         TrustedHostMiddleware,
-        allowed_hosts=list(selected_settings.allowed_hosts),
+        allowed_hosts=allowed_hosts or _allowed_hosts(os.getenv("EMPIRE_ALLOWED_HOSTS")),
     )
 
     @app.middleware("http")
@@ -85,10 +92,10 @@ def create_app(
                         status_code=400,
                         content={"detail": "Content-Length cannot be negative."},
                     )
-                if body_size > selected_settings.max_api_body_bytes:
+                if body_size > MAX_API_BODY_BYTES:
                     return JSONResponse(
                         status_code=413,
-                        content={"detail": f"API request body exceeds the {selected_settings.max_api_body_bytes // (1024 * 1024)} MiB limit."},
+                        content={"detail": "API request body exceeds the 6 MiB limit."},
                     )
         return await call_next(request)
 
