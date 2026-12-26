@@ -12,6 +12,8 @@ All notable project changes are recorded here.
 - Added weekly Dependabot update checks for GitHub Actions and pip dependencies.
 
 ### Improved
+- Aligned Python and C++ text normalization for identifiers, locations, and request vehicle classes.
+- Added regression coverage for normalized duplicate identifiers and cross-language request normalization.
 - Bounded scenario reads to 5 MiB even if a file changes while being read.
 - Rejected invalid UTF-8, duplicate JSON keys, non-standard numeric constants, and unknown object properties.
 - Represented unreachable C++ travel-time estimates as absent rather than zero.

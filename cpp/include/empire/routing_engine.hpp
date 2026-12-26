@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -55,8 +56,8 @@ public:
         if (nodes.empty()) {
             throw std::invalid_argument("nodes must contain at least one location");
         }
-        for (const auto& node : nodes) {
-            validate_text(node, "node");
+        for (auto& node : nodes) {
+            node = normalize_text(node, "node");
             if (!nodes_.insert(node).second) {
                 throw std::invalid_argument("duplicate node: " + node);
             }
@@ -64,9 +65,9 @@ public:
 
         std::unordered_set<std::string> road_ids;
         for (auto& road : roads) {
-            validate_text(road.id, "road id");
-            validate_text(road.source, "road source");
-            validate_text(road.target, "road target");
+            road.id = normalize_text(road.id, "road id");
+            road.source = normalize_text(road.source, "road source");
+            road.target = normalize_text(road.target, "road target");
             if (!std::isfinite(road.travel_time_minutes) || road.travel_time_minutes <= 0.0) {
                 throw std::invalid_argument("road travel time must be a positive finite number");
             }
@@ -80,7 +81,8 @@ public:
                 throw std::invalid_argument("unknown road target node: " + road.target);
             }
             std::unordered_set<std::string> allowed_seen;
-            for (const auto& vehicle : road.allowed_vehicle_types) {
+            for (auto& vehicle : road.allowed_vehicle_types) {
+                vehicle = normalize_text(vehicle, "allowed vehicle type");
                 validate_vehicle_type(vehicle);
                 if (!allowed_seen.insert(vehicle).second) {
                     throw std::invalid_argument("duplicate allowed vehicle type on road: " + road.id);
@@ -97,11 +99,11 @@ public:
         }
     }
 
-    Route plan_route(const std::string& origin, const std::string& destination,
-                     const std::string& vehicle_type) const {
-        validate_text(origin, "origin");
-        validate_text(destination, "destination");
-        validate_vehicle_type(vehicle_type);
+    Route plan_route(std::string origin, std::string destination,
+                     std::string vehicle_type) const {
+        origin = normalize_text(origin, "origin");
+        destination = normalize_text(destination, "destination");
+        vehicle_type = normalize_vehicle_type(vehicle_type);
         if (nodes_.count(origin) == 0U) {
             throw std::invalid_argument("unknown origin node: " + origin);
         }
@@ -198,12 +200,17 @@ public:
     }
 
     std::vector<RoutePlan> plan_batch(const std::vector<RouteRequest>& requests) const {
+        std::vector<RouteRequest> normalized_requests = requests;
         std::vector<std::size_t> ordered_indices;
-        ordered_indices.reserve(requests.size());
+        ordered_indices.reserve(normalized_requests.size());
         std::unordered_set<std::string> request_ids;
 
-        for (std::size_t index = 0; index < requests.size(); ++index) {
-            const auto& request = requests[index];
+        for (std::size_t index = 0; index < normalized_requests.size(); ++index) {
+            auto& request = normalized_requests[index];
+            request.request_id = normalize_text(request.request_id, "request id");
+            request.origin = normalize_text(request.origin, "request origin");
+            request.destination = normalize_text(request.destination, "request destination");
+            request.vehicle_type = normalize_vehicle_type(request.vehicle_type);
             validate_request(request);
             if (!request_ids.insert(request.request_id).second) {
                 throw std::invalid_argument("duplicate request id: " + request.request_id);
@@ -213,14 +220,15 @@ public:
 
         std::stable_sort(
             ordered_indices.begin(), ordered_indices.end(),
-            [&requests](std::size_t left, std::size_t right) {
-                return priority_score(requests[left]) > priority_score(requests[right]);
+            [&normalized_requests](std::size_t left, std::size_t right) {
+                return priority_score(normalized_requests[left]) >
+                       priority_score(normalized_requests[right]);
             });
 
         std::vector<RoutePlan> plans;
         plans.reserve(ordered_indices.size());
         for (const auto index : ordered_indices) {
-            const auto& request = requests[index];
+            const auto& request = normalized_requests[index];
             plans.push_back(RoutePlan{
                 request.request_id,
                 request.vehicle_type,
@@ -236,15 +244,31 @@ public:
         if (request.emergency_level < 1 || request.emergency_level > 5) {
             throw std::invalid_argument("emergency level must be an integer from 1 to 5");
         }
-        validate_vehicle_type(request.vehicle_type);
-        return request.emergency_level * 100 + vehicle_priority(request.vehicle_type);
+        const std::string vehicle_type = normalize_vehicle_type(request.vehicle_type);
+        return request.emergency_level * 100 + vehicle_priority(vehicle_type);
     }
 
 private:
-    static void validate_text(const std::string& value, const std::string& field) {
-        if (value.empty() || value.find_first_not_of(" \t\n\r") == std::string::npos) {
+    static std::string normalize_text(const std::string& value, const std::string& field) {
+        const auto is_space = [](unsigned char character) {
+            return std::isspace(character) != 0;
+        };
+        const auto first = std::find_if_not(value.begin(), value.end(), is_space);
+        const auto last = std::find_if_not(value.rbegin(), value.rend(), is_space).base();
+        if (first >= last) {
             throw std::invalid_argument(field + " must be a non-empty string");
         }
+        return std::string(first, last);
+    }
+
+    static std::string normalize_vehicle_type(const std::string& value) {
+        std::string normalized = normalize_text(value, "vehicle_type");
+        std::transform(normalized.begin(), normalized.end(), normalized.begin(),
+                       [](unsigned char character) {
+                           return static_cast<char>(std::tolower(character));
+                       });
+        validate_vehicle_type(normalized);
+        return normalized;
     }
 
     static void validate_vehicle_type(const std::string& vehicle_type) {
@@ -275,9 +299,6 @@ private:
     }
 
     void validate_request(const RouteRequest& request) const {
-        validate_text(request.request_id, "request id");
-        validate_text(request.origin, "request origin");
-        validate_text(request.destination, "request destination");
         validate_vehicle_type(request.vehicle_type);
         if (request.emergency_level < 1 || request.emergency_level > 5) {
             throw std::invalid_argument("emergency level must be an integer from 1 to 5");

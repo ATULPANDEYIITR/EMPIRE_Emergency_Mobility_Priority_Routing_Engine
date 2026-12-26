@@ -87,7 +87,7 @@ A scenario is a UTF-8 JSON object with `nodes`, `roads`, and optional `requests`
 
 `nodes` must contain unique non-empty strings. Road `id`, `source`, and `target` are required. `travel_time_minutes` must be a positive finite number. `is_open` defaults to `true`. `allowed_vehicle_types` may be omitted or `null` to allow all supported vehicle classes; when supplied, it must be a non-empty list of supported class names. Roads are directed, so a reverse road must be entered separately.
 
-Each request requires a unique `id`, valid `origin` and `destination`, and a supported `vehicle_type`. `emergency_level` is an integer from 1 (lowest) to 5 (highest), defaulting to 3. A higher severity always outranks a lower severity, regardless of vehicle class. The engine does not reserve capacity or prevent two requests from using the same road.
+Each request requires a unique `id`, valid `origin` and `destination`, and a supported `vehicle_type`. `emergency_level` is an integer from 1 (lowest) to 5 (highest), defaulting to 3. A higher severity always outranks a lower severity, regardless of vehicle class. The engine does not reserve capacity or prevent two requests from using the same road. Text identifiers and location names are trimmed at the edges in both implementations. Request vehicle types are case-insensitive and normalized to lowercase; road allow-list entries are trimmed and must use the documented lowercase vehicle names.
 
 The loader limits scenario files to 5 MiB, 10,000 nodes, 50,000 roads, and 10,000 requests. These are input-safety limits, not claims about operational scale.
 
