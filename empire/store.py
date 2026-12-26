@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -19,6 +20,10 @@ AUDIT_METADATA_KEYS = frozenset({
 })
 
 from .migrations import apply_migrations
+
+
+class IdempotencyConflictError(RuntimeError):
+    """Raised when an idempotency key is reused with a different payload."""
 
 
 class ScenarioRevisionConflictError(RuntimeError):
@@ -164,6 +169,95 @@ class ScenarioStore:
             "updated_at": timestamp,
             "revision": 1,
         }
+
+    def create_scenario_idempotent(
+        self,
+        name: str,
+        scenario: dict[str, Any],
+        idempotency_key: str,
+        *,
+        request_id: str | None = None,
+        ttl_seconds: int = 86_400,
+    ) -> tuple[dict[str, Any], bool]:
+        """Create once per key and return the original response for safe retries."""
+        if not isinstance(idempotency_key, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", idempotency_key
+        ):
+            raise ValueError("Idempotency-Key must be 1 to 128 safe ASCII characters")
+        if (
+            isinstance(ttl_seconds, bool)
+            or not isinstance(ttl_seconds, int)
+            or not 60 <= ttl_seconds <= 604_800
+        ):
+            raise ValueError("idempotency TTL must be between 60 and 604800 seconds")
+        normalized_name = name.strip()
+        canonical = json.dumps(
+            {"name": normalized_name, "scenario": scenario},
+            ensure_ascii=False,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        request_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        now = datetime.now(timezone.utc)
+        now_text = now.isoformat(timespec="seconds").replace("+00:00", "Z")
+        expiry_text = (now + timedelta(seconds=ttl_seconds)).isoformat(
+            timespec="seconds"
+        ).replace("+00:00", "Z")
+        scope = "scenarios:create:v1"
+
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "DELETE FROM idempotency_keys WHERE expires_at <= ?", (now_text,)
+            )
+            existing = connection.execute(
+                "SELECT request_sha256, response_json FROM idempotency_keys "
+                "WHERE scope = ? AND idempotency_key = ?",
+                (scope, idempotency_key),
+            ).fetchone()
+            if existing is not None:
+                if existing["request_sha256"] != request_digest:
+                    raise IdempotencyConflictError(
+                        "Idempotency-Key was already used with a different request payload."
+                    )
+                return json.loads(existing["response_json"]), True
+
+            scenario_id = str(uuid.uuid4())
+            timestamp = now_text
+            serialized = self._serialize(scenario)
+            connection.execute(
+                "INSERT INTO scenarios(id, name, scenario_json, created_at, updated_at, revision) "
+                "VALUES (?, ?, ?, ?, ?, 1)",
+                (scenario_id, normalized_name, serialized, timestamp, timestamp),
+            )
+            record = {
+                "id": scenario_id,
+                "name": normalized_name,
+                "scenario": scenario,
+                "created_at": timestamp,
+                "updated_at": timestamp,
+                "revision": 1,
+            }
+            if request_id is not None:
+                self._insert_audit_event(
+                    connection, "scenario.created", request_id,
+                    scenario_id=scenario_id, metadata={"name": normalized_name},
+                )
+            connection.execute(
+                "INSERT INTO idempotency_keys "
+                "(scope, idempotency_key, request_sha256, response_json, created_at, expires_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    scope,
+                    idempotency_key,
+                    request_digest,
+                    json.dumps(record, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
+                    timestamp,
+                    expiry_text,
+                ),
+            )
+        return record, False
 
     def update_scenario(
         self,
