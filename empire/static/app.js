@@ -230,6 +230,54 @@ async function saveScenario() {
   return record;
 }
 
+async function analyzeScenario() {
+  if (!state.selectedId) {
+    setNotice("Save or select a scenario before running diagnostics.", "error");
+    return;
+  }
+  const panel = byId("diagnostics-panel");
+  const summary = byId("diagnostics-summary");
+  const warnings = byId("diagnostics-warnings");
+  try {
+    const result = await api(
+      `/api/v1/scenarios/${encodeURIComponent(state.selectedId)}/diagnostics`,
+      { method: "POST" }
+    );
+    summary.replaceChildren();
+    warnings.replaceChildren();
+    const metrics = [
+      ["Locations", result.network.nodes],
+      ["Open roads", result.network.open_roads],
+      ["Closed roads", result.network.closed_roads],
+      ["Components", result.network.weakly_connected_components.length],
+      ["Planned", result.requests.planned],
+      ["Unroutable", result.requests.unroutable]
+    ];
+    for (const [label, value] of metrics) {
+      const chip = document.createElement("div");
+      chip.className = "summary-chip";
+      const strong = document.createElement("strong");
+      strong.textContent = String(value);
+      chip.append(strong, document.createTextNode(label));
+      summary.append(chip);
+    }
+    for (const warning of result.warnings) {
+      const item = document.createElement("li");
+      item.textContent = warning;
+      warnings.append(item);
+    }
+    if (!result.warnings.length) {
+      const item = document.createElement("li");
+      item.textContent = "No structural warnings were found in this scenario.";
+      warnings.append(item);
+    }
+    panel.hidden = false;
+    setNotice("Network diagnostics completed using supplied scenario data only.", "success");
+  } catch (error) {
+    setNotice(error.message, "error");
+  }
+}
+
 async function exportCsv() {
   if (!state.selectedId) {
     setNotice("Save or select a scenario before exporting.", "error");
@@ -277,6 +325,7 @@ byId("scenario-form").addEventListener("submit", async (event) => {
   try { await saveScenario(); } catch (error) { setNotice(error.message, "error"); }
 });
 byId("plan-scenario").addEventListener("click", planScenario);
+byId("analyze-scenario").addEventListener("click", analyzeScenario);
 byId("export-csv").addEventListener("click", exportCsv);
 byId("new-scenario").addEventListener("click", newScenario);
 byId("load-example").addEventListener("click", () => setEditorScenario(SAMPLE_SCENARIO));

@@ -84,10 +84,16 @@
             <div class="editor-actions">
               <button class="button button-primary" type="submit" id="save-scenario">Save scenario</button>
               <button class="button button-secondary" type="button" id="plan-scenario">Save &amp; plan routes</button>
+              <button class="button button-secondary" type="button" id="analyze-scenario">Analyze network</button>
               <button class="button button-danger-quiet" type="button" id="delete-scenario" disabled>Delete</button>
             </div>
           </form>
           <div id="notice" class="notice" role="status" aria-live="polite"></div>
+          <section id="diagnostics-panel" class="diagnostics-panel" aria-live="polite" hidden>
+            <h3>Network diagnostics</h3>
+            <div id="diagnostics-summary" class="result-summary"></div>
+            <ul id="diagnostics-warnings" class="diagnostics-warnings"></ul>
+          </section>
         </section>
       </section>
 
