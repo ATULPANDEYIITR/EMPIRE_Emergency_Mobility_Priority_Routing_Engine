@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from .migrations import apply_migrations
+
 
 class ScenarioStore:
     """Small, transactional repository for user-supplied scenario documents."""
@@ -41,21 +43,7 @@ class ScenarioStore:
     def _initialize(self) -> None:
         with self._connection() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
-            connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS scenarios (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    scenario_json TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                )
-                """
-            )
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS idx_scenarios_updated_at "
-                "ON scenarios(updated_at DESC, id)"
-            )
+            apply_migrations(connection)
 
     @staticmethod
     def _now() -> str:
