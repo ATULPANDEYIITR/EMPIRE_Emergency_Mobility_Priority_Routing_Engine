@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
+
+AUDIT_EVENT_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{0,79}$")
+AUDIT_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
+AUDIT_METADATA_KEYS = frozenset({
+    "name", "route_count", "planned_count", "unroutable_count", "reason_code", "changed_fields"
+})
 
 from .migrations import apply_migrations
 
@@ -156,3 +163,105 @@ class ScenarioStore:
         with self._connection() as connection:
             cursor = connection.execute("DELETE FROM scenarios WHERE id = ?", (scenario_id,))
         return cursor.rowcount == 1
+
+    @staticmethod
+    def _audit_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]:
+        if metadata is None:
+            return {}
+        if not isinstance(metadata, dict):
+            raise ValueError("audit metadata must be an object")
+        unknown = set(metadata) - AUDIT_METADATA_KEYS
+        if unknown:
+            raise ValueError(f"unsupported audit metadata key(s): {', '.join(sorted(unknown))}")
+        encoded = json.dumps(metadata, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        if len(encoded.encode("utf-8")) > 4096:
+            raise ValueError("audit metadata exceeds the 4 KiB limit")
+        return json.loads(encoded)
+
+    def record_audit_event(
+        self,
+        event_type: str,
+        request_id: str,
+        *,
+        outcome: str = "success",
+        scenario_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if not isinstance(event_type, str) or not AUDIT_EVENT_PATTERN.fullmatch(event_type):
+            raise ValueError("event_type must be a lowercase audit event identifier")
+        if not isinstance(request_id, str) or not AUDIT_REQUEST_ID_PATTERN.fullmatch(request_id):
+            raise ValueError("request_id must be a safe, bounded identifier")
+        if outcome not in {"success", "failure"}:
+            raise ValueError("audit outcome must be success or failure")
+        safe_metadata = self._audit_metadata(metadata)
+        event = {
+            "id": str(uuid.uuid4()),
+            "created_at": self._now(),
+            "request_id": request_id,
+            "event_type": event_type,
+            "scenario_id": scenario_id,
+            "outcome": outcome,
+            "metadata": safe_metadata,
+        }
+        serialized = json.dumps(
+            safe_metadata, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        )
+        with self._connection() as connection:
+            connection.execute(
+                "INSERT INTO audit_events "
+                "(id, created_at, request_id, event_type, scenario_id, outcome, metadata_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    event["id"],
+                    event["created_at"],
+                    request_id,
+                    event_type,
+                    scenario_id,
+                    outcome,
+                    serialized,
+                ),
+            )
+        return event
+
+    def list_audit_events(
+        self,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        scenario_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        self._validate_page(limit, offset)
+        sql = (
+            "SELECT id, created_at, request_id, event_type, scenario_id, outcome, metadata_json "
+            "FROM audit_events "
+        )
+        parameters: tuple[Any, ...] = ()
+        if scenario_id is not None:
+            sql += "WHERE scenario_id = ? "
+            parameters = (scenario_id,)
+        sql += "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+        parameters += (limit, offset)
+        with self._connection() as connection:
+            rows = connection.execute(sql, parameters).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "created_at": row["created_at"],
+                "request_id": row["request_id"],
+                "event_type": row["event_type"],
+                "scenario_id": row["scenario_id"],
+                "outcome": row["outcome"],
+                "metadata": json.loads(row["metadata_json"]),
+            }
+            for row in rows
+        ]
+
+    def count_audit_events(self, scenario_id: str | None = None) -> int:
+        with self._connection() as connection:
+            if scenario_id is None:
+                row = connection.execute("SELECT COUNT(*) FROM audit_events").fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT COUNT(*) FROM audit_events WHERE scenario_id = ?", (scenario_id,)
+                ).fetchone()
+        return int(row[0])
