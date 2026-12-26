@@ -1,7 +1,13 @@
 import unittest
 from pathlib import Path
 
-from empire.config import AppSettings, DEFAULT_ALLOWED_HOSTS, DEFAULT_MAX_API_BODY_BYTES
+from empire.config import (
+    AppSettings,
+    DEFAULT_ALLOWED_HOSTS,
+    DEFAULT_MAX_API_BODY_BYTES,
+    DEFAULT_RATE_LIMIT_REQUESTS,
+    DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+)
 
 
 class AppSettingsTests(unittest.TestCase):
@@ -11,6 +17,8 @@ class AppSettingsTests(unittest.TestCase):
         self.assertEqual(settings.allowed_hosts, DEFAULT_ALLOWED_HOSTS)
         self.assertIsNone(settings.api_token)
         self.assertEqual(settings.max_api_body_bytes, DEFAULT_MAX_API_BODY_BYTES)
+        self.assertEqual(settings.rate_limit_requests, DEFAULT_RATE_LIMIT_REQUESTS)
+        self.assertEqual(settings.rate_limit_window_seconds, DEFAULT_RATE_LIMIT_WINDOW_SECONDS)
 
     def test_explicit_environment_values_are_parsed(self):
         token = "t" * 48
@@ -18,10 +26,14 @@ class AppSettingsTests(unittest.TestCase):
             "EMPIRE_DB_PATH": "/tmp/empire.sqlite3",
             "EMPIRE_API_TOKEN": token,
             "EMPIRE_ALLOWED_HOSTS": "EMP.example,localhost,emp.example",
+            "EMPIRE_RATE_LIMIT_REQUESTS": "20",
+            "EMPIRE_RATE_LIMIT_WINDOW_SECONDS": "30",
         })
         self.assertEqual(settings.database_path, Path("/tmp/empire.sqlite3"))
         self.assertEqual(settings.api_token, token)
         self.assertEqual(settings.allowed_hosts, ("emp.example", "localhost"))
+        self.assertEqual(settings.rate_limit_requests, 20)
+        self.assertEqual(settings.rate_limit_window_seconds, 30)
 
     def test_empty_token_is_treated_as_unconfigured(self):
         settings = AppSettings.from_env({"EMPIRE_API_TOKEN": ""})
@@ -56,6 +68,12 @@ class AppSettingsTests(unittest.TestCase):
         token = "s" * 48
         settings = AppSettings.from_env({"EMPIRE_API_TOKEN": token})
         self.assertNotIn(token, repr(settings))
+
+    def test_invalid_rate_limit_values_are_rejected(self):
+        with self.assertRaises(ValueError):
+            AppSettings.from_env({"EMPIRE_RATE_LIMIT_REQUESTS": "-1"})
+        with self.assertRaises(ValueError):
+            AppSettings.from_env({"EMPIRE_RATE_LIMIT_WINDOW_SECONDS": "0"})
 
 
 if __name__ == "__main__":

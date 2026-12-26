@@ -9,6 +9,8 @@ from typing import Mapping
 
 DEFAULT_ALLOWED_HOSTS = ("localhost", "127.0.0.1")
 DEFAULT_MAX_API_BODY_BYTES = 6 * 1024 * 1024
+DEFAULT_RATE_LIMIT_REQUESTS = 0
+DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60
 
 
 def _parse_hosts(raw: str | None) -> tuple[str, ...]:
@@ -25,12 +27,14 @@ def _parse_hosts(raw: str | None) -> tuple[str, ...]:
 
 @dataclass(frozen=True, slots=True)
 class AppSettings:
-    """Immutable settings; bearer token values are excluded from object repr."""
+    """Immutable, validated settings; secrets are intentionally excluded from repr."""
 
     database_path: Path
     api_token: str | None = field(repr=False)
     allowed_hosts: tuple[str, ...]
     max_api_body_bytes: int = DEFAULT_MAX_API_BODY_BYTES
+    rate_limit_requests: int = DEFAULT_RATE_LIMIT_REQUESTS
+    rate_limit_window_seconds: int = DEFAULT_RATE_LIMIT_WINDOW_SECONDS
 
     def __post_init__(self) -> None:
         path = Path(self.database_path).expanduser()
@@ -45,6 +49,18 @@ class AppSettings:
             raise ValueError("at least one allowed host must be configured")
         if self.max_api_body_bytes < 1024:
             raise ValueError("max_api_body_bytes must be at least 1024 bytes")
+        if (
+            isinstance(self.rate_limit_requests, bool)
+            or not isinstance(self.rate_limit_requests, int)
+            or not 0 <= self.rate_limit_requests <= 100_000
+        ):
+            raise ValueError("rate_limit_requests must be an integer from 0 to 100000")
+        if (
+            isinstance(self.rate_limit_window_seconds, bool)
+            or not isinstance(self.rate_limit_window_seconds, int)
+            or not 1 <= self.rate_limit_window_seconds <= 3600
+        ):
+            raise ValueError("rate_limit_window_seconds must be an integer from 1 to 3600")
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "AppSettings":
@@ -58,4 +74,8 @@ class AppSettings:
             database_path=Path(raw_path),
             api_token=token,
             allowed_hosts=_parse_hosts(source.get("EMPIRE_ALLOWED_HOSTS")),
+            rate_limit_requests=int(source.get("EMPIRE_RATE_LIMIT_REQUESTS", DEFAULT_RATE_LIMIT_REQUESTS)),
+            rate_limit_window_seconds=int(
+                source.get("EMPIRE_RATE_LIMIT_WINDOW_SECONDS", DEFAULT_RATE_LIMIT_WINDOW_SECONDS)
+            ),
         )
