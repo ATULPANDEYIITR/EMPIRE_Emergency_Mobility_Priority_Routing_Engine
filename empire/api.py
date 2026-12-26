@@ -3,23 +3,26 @@
 from __future__ import annotations
 
 import hmac
-import os
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .config import AppSettings
+from .errors import code_for_status, error_payload
 from .models import ScenarioValidationError
 from .request_context import RequestIdMiddleware
 from .scenario import engine_and_requests_from_dict
 from .store import ScenarioStore
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-MAX_API_BODY_BYTES = 6 * 1024 * 1024
 _ENV_UNSET = object()
 
 
@@ -30,28 +33,21 @@ class ScenarioSubmission(BaseModel):
     scenario: dict[str, Any]
 
 
-def _allowed_hosts(value: str | None) -> list[str]:
-    if value is None:
-        return ["localhost", "127.0.0.1"]
-    hosts = [host.strip() for host in value.split(",") if host.strip()]
-    return hosts or ["localhost", "127.0.0.1"]
-
-
 def create_app(
     *,
     database_path: str | Path | None = None,
     api_token: str | None | object = _ENV_UNSET,
     allowed_hosts: list[str] | None = None,
+    settings: AppSettings | None = None,
 ) -> FastAPI:
     """Create an application instance; arguments make tests isolated and repeatable."""
-    selected_path = database_path or os.getenv("EMPIRE_DB_PATH", "./data/empire.sqlite3")
-    selected_token = os.getenv("EMPIRE_API_TOKEN") if api_token is _ENV_UNSET else api_token
-    if selected_token == "":
-        selected_token = None
-    if selected_token is not None and (
-        not isinstance(selected_token, str) or len(selected_token) < 32
-    ):
-        raise ValueError("EMPIRE_API_TOKEN must contain at least 32 characters when configured")
+    selected_settings = settings or AppSettings.from_env()
+    if database_path is not None:
+        selected_settings = replace(selected_settings, database_path=Path(database_path))
+    if api_token is not _ENV_UNSET:
+        selected_settings = replace(selected_settings, api_token=api_token)
+    if allowed_hosts is not None:
+        selected_settings = replace(selected_settings, allowed_hosts=tuple(allowed_hosts))
 
     app = FastAPI(
         title="EMPIRE",
@@ -61,13 +57,47 @@ def create_app(
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
-    app.state.store = ScenarioStore(selected_path)
-    app.state.api_token = selected_token
+    app.state.settings = selected_settings
+    app.state.store = ScenarioStore(selected_settings.database_path)
+    app.state.api_token = selected_settings.api_token
+
+    @app.exception_handler(StarletteHTTPException)
+    async def handle_http_error(request: Request, exc: StarletteHTTPException):
+        detail = exc.detail if isinstance(exc.detail, str) else "The request could not be completed."
+        payload = error_payload(
+            code=code_for_status(exc.status_code),
+            message=detail,
+            request_id=getattr(request.state, "request_id", "unknown"),
+        )
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=payload,
+            headers=exc.headers,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(request: Request, exc: RequestValidationError):
+        issues = []
+        for item in exc.errors():
+            location = ".".join(str(part) for part in item.get("loc", ()))
+            issues.append({
+                "field": location,
+                "code": "invalid_value",
+                "message": "The supplied value is invalid.",
+            })
+        payload = error_payload(
+            code="validation_failed",
+            message="The request does not match the API schema.",
+            request_id=getattr(request.state, "request_id", "unknown"),
+        )
+        payload["error"]["issues"] = issues
+        return JSONResponse(status_code=422, content=payload)
 
     app.add_middleware(
         TrustedHostMiddleware,
-        allowed_hosts=allowed_hosts or _allowed_hosts(os.getenv("EMPIRE_ALLOWED_HOSTS")),
+        allowed_hosts=list(selected_settings.allowed_hosts),
     )
+    app.add_middleware(RequestIdMiddleware)
 
     @app.middleware("http")
     async def request_size_limit(request: Request, call_next):
@@ -78,24 +108,41 @@ def create_app(
                 if not empty_plan:
                     return JSONResponse(
                         status_code=411,
-                        content={"detail": "Content-Length is required for API write requests."},
+                        content=error_payload(
+                            code="content_length_required",
+                            message="Content-Length is required for API write requests.",
+                            request_id=getattr(request.state, "request_id", "unknown"),
+                        ),
                     )
             else:
                 try:
                     body_size = int(content_length)
                 except ValueError:
                     return JSONResponse(
-                        status_code=400, content={"detail": "Invalid Content-Length header."}
+                        status_code=400,
+                        content=error_payload(
+                            code="bad_request",
+                            message="Invalid Content-Length header.",
+                            request_id=getattr(request.state, "request_id", "unknown"),
+                        )
                     )
                 if body_size < 0:
                     return JSONResponse(
                         status_code=400,
-                        content={"detail": "Content-Length cannot be negative."},
+                        content=error_payload(
+                            code="bad_request",
+                            message="Content-Length cannot be negative.",
+                            request_id=getattr(request.state, "request_id", "unknown"),
+                        ),
                     )
-                if body_size > MAX_API_BODY_BYTES:
+                if body_size > selected_settings.max_api_body_bytes:
                     return JSONResponse(
                         status_code=413,
-                        content={"detail": "API request body exceeds the 6 MiB limit."},
+                        content=error_payload(
+                            code="payload_too_large",
+                            message=f"API request body exceeds the {selected_settings.max_api_body_bytes // (1024 * 1024)} MiB limit.",
+                            request_id=getattr(request.state, "request_id", "unknown"),
+                        ),
                     )
         return await call_next(request)
 
