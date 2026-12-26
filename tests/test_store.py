@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from empire.store import ScenarioStore
+from empire.store import ScenarioRevisionConflictError, ScenarioStore
 
 
 class ScenarioStoreTests(unittest.TestCase):
@@ -67,6 +67,45 @@ class ScenarioStoreTests(unittest.TestCase):
         self.create("One")
         self.create("Two")
         self.assertEqual(self.store.count_scenarios("   "), 2)
+
+    def test_scenario_revision_increments_on_update(self):
+        created = self.create("Versioned")
+        self.assertEqual(created["revision"], 1)
+        updated = self.store.update_scenario(
+            created["id"],
+            "Versioned v2",
+            {"nodes": ["B"], "roads": [], "requests": []},
+            expected_revision=1,
+        )
+        self.assertEqual(updated["revision"], 2)
+        self.assertEqual(updated["name"], "Versioned v2")
+
+    def test_stale_revision_is_rejected_without_overwriting_newer_data(self):
+        created = self.create("Original")
+        current = self.store.update_scenario(
+            created["id"],
+            "First edit",
+            {"nodes": ["B"], "roads": [], "requests": []},
+            expected_revision=1,
+        )
+        with self.assertRaises(ScenarioRevisionConflictError) as raised:
+            self.store.update_scenario(
+                created["id"],
+                "Stale edit",
+                {"nodes": ["C"], "roads": [], "requests": []},
+                expected_revision=1,
+            )
+        self.assertEqual(raised.exception.current_revision, 2)
+        persisted = self.store.get_scenario(created["id"])
+        self.assertEqual(persisted["name"], "First edit")
+        self.assertEqual(persisted["revision"], 2)
+
+    def test_legacy_unconditional_update_remains_supported(self):
+        created = self.create("Original")
+        updated = self.store.update_scenario(
+            created["id"], "Updated", {"nodes": ["A"], "roads": [], "requests": []}
+        )
+        self.assertEqual(updated["revision"], 2)
 
 
 if __name__ == "__main__":
