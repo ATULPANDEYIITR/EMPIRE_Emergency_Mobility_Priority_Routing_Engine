@@ -230,6 +230,44 @@ async function saveScenario() {
   return record;
 }
 
+async function loadAuditHistory() {
+  try {
+    const result = await api("/api/v1/audit?limit=50&offset=0");
+    const body = byId("audit-body");
+    body.replaceChildren();
+    if (!result.items.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 5;
+      cell.className = "table-empty";
+      cell.textContent = "No audit events have been recorded.";
+      row.append(cell);
+      body.append(row);
+    } else {
+      for (const event of result.items) {
+        const row = document.createElement("tr");
+        const values = [
+          new Date(event.created_at).toLocaleString(),
+          event.event_type,
+          event.scenario_id || "—",
+          event.outcome,
+          event.request_id
+        ];
+        for (const value of values) {
+          const cell = document.createElement("td");
+          cell.textContent = String(value);
+          row.append(cell);
+        }
+        body.append(row);
+      }
+    }
+    byId("audit-panel").hidden = false;
+    setNotice(`Loaded ${result.count} audit event(s).`, "success");
+  } catch (error) {
+    setNotice(error.message, "error");
+  }
+}
+
 async function importScenarioFile(file) {
   if (!file) return;
   const maxBytes = 5 * 1024 * 1024;
@@ -361,6 +399,8 @@ byId("analyze-scenario").addEventListener("click", analyzeScenario);
 byId("export-csv").addEventListener("click", exportCsv);
 byId("new-scenario").addEventListener("click", newScenario);
 byId("import-scenario").addEventListener("click", () => byId("scenario-import-file").click());
+byId("show-audit").addEventListener("click", loadAuditHistory);
+byId("close-audit").addEventListener("click", () => { byId("audit-panel").hidden = true; });
 byId("scenario-import-file").addEventListener("change", (event) => {
   importScenarioFile(event.target.files?.[0]);
 });
