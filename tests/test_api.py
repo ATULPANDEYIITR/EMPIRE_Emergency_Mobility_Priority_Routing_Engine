@@ -161,6 +161,13 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 413)
 
+    def test_bodyless_route_actions_are_supported(self):
+        scenario_id = self.create_scenario()["id"]
+        for suffix in ("plan", "diagnostics", "plan.csv"):
+            with self.subTest(action=suffix):
+                response = self.client.post(f"/api/v1/scenarios/{scenario_id}/{suffix}")
+                self.assertEqual(response.status_code, 200, response.text)
+
     def test_route_planning_rejects_an_oversized_optional_body(self):
         scenario_id = self.create_scenario()["id"]
         response = self.client.post(

@@ -87,6 +87,27 @@ class DatabaseCleanupCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("timezone", result.stderr)
 
+    def test_missing_database_path_is_not_created(self):
+        missing = Path(self.directory.name) / "missing" / "typo.sqlite3"
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(ROOT)
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "scripts" / "cleanup_database.py"),
+                "--database",
+                str(missing),
+                "--purge-expired-keys",
+            ],
+            cwd=ROOT,
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(missing.exists())
+
     def test_no_retention_operation_is_a_usage_error(self):
         result = self.run_cleanup()
         self.assertNotEqual(result.returncode, 0)
