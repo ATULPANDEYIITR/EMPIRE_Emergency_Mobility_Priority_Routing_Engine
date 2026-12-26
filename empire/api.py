@@ -23,7 +23,7 @@ from .request_context import RequestIdMiddleware
 from .reporting import plan_summary, plans_to_csv
 from .scenario_transfer import ScenarioTransferError, export_scenario, import_scenario
 from .scenario import engine_and_requests_from_dict
-from .store import ScenarioStore
+from .store import ScenarioRevisionConflictError, ScenarioStore
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 _ENV_UNSET = object()
@@ -34,6 +34,7 @@ class ScenarioSubmission(BaseModel):
 
     name: str = Field(min_length=1, max_length=120)
     scenario: dict[str, Any]
+    expected_revision: int | None = Field(default=None, ge=1)
 
 
 def create_app(
@@ -221,21 +222,26 @@ def create_app(
         tags=["scenarios"],
         dependencies=[Depends(require_api_token)],
     )
-    def create_scenario(payload: ScenarioSubmission, request: Request) -> dict[str, Any]:
+    def create_scenario(
+        payload: ScenarioSubmission, request: Request, response: Response
+    ) -> dict[str, Any]:
         _validate_scenario(payload.scenario)
-        return app.state.store.create_scenario(
+        record = app.state.store.create_scenario(
             payload.name, payload.scenario, request_id=request.state.request_id
         )
+        response.headers["ETag"] = f'"{record["revision"]}"'
+        return record
 
     @app.get(
         "/api/v1/scenarios/{scenario_id}",
         tags=["scenarios"],
         dependencies=[Depends(require_api_token)],
     )
-    def get_scenario(scenario_id: str) -> dict[str, Any]:
+    def get_scenario(scenario_id: str, response: Response) -> dict[str, Any]:
         record = app.state.store.get_scenario(scenario_id)
         if record is None:
             raise HTTPException(status_code=404, detail="Scenario not found.")
+        response.headers["ETag"] = f'"{record["revision"]}"'
         return record
 
     @app.put(
@@ -244,15 +250,31 @@ def create_app(
         dependencies=[Depends(require_api_token)],
     )
     def update_scenario(
-        scenario_id: str, payload: ScenarioSubmission, request: Request
+        scenario_id: str,
+        payload: ScenarioSubmission,
+        request: Request,
+        response: Response,
     ) -> dict[str, Any]:
         _validate_scenario(payload.scenario)
-        record = app.state.store.update_scenario(
-            scenario_id, payload.name, payload.scenario,
-            request_id=request.state.request_id,
-        )
+        try:
+            record = app.state.store.update_scenario(
+                scenario_id,
+                payload.name,
+                payload.scenario,
+                expected_revision=payload.expected_revision,
+                request_id=request.state.request_id,
+            )
+        except ScenarioRevisionConflictError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Scenario was changed by another update. "
+                    f"Current revision is {exc.current_revision}; reload before saving."
+                ),
+            ) from exc
         if record is None:
             raise HTTPException(status_code=404, detail="Scenario not found.")
+        response.headers["ETag"] = f'"{record["revision"]}"'
         return record
 
     @app.delete(
