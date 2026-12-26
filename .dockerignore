@@ -8,3 +8,13 @@ build
 cmake-build-*
 tests
 cpp/tests
+scripts
+.env
+.env.*
+data/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+empire-backup*
+*.log
+.ruff_cache

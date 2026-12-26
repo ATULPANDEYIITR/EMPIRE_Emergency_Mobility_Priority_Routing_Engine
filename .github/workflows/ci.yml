@@ -69,6 +69,8 @@ jobs:
         run: docker build --tag empire-routing:test .
       - name: Run sample scenario in CLI container
         run: docker run --rm empire-routing:test --scenario examples/lucknow_demo.json --compact
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
       - name: Build web application image
         run: docker build --file Dockerfile.web --tag empire-web:test .
       - name: Start web application container

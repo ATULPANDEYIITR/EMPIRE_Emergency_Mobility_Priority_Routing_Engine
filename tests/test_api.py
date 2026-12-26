@@ -148,6 +148,15 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 413)
 
+    def test_route_planning_rejects_an_oversized_optional_body(self):
+        scenario_id = self.create_scenario()["id"]
+        response = self.client.post(
+            f"/api/v1/scenarios/{scenario_id}/plan",
+            content=b"x" * (6 * 1024 * 1024 + 1),
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        self.assertEqual(response.status_code, 413)
+
 
 if __name__ == "__main__":
     unittest.main()
