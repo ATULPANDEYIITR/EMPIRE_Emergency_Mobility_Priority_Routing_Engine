@@ -73,6 +73,23 @@ class RoutingEngineTests(unittest.TestCase):
         self.assertEqual(plan.road_ids, ())
         self.assertEqual(plan.estimated_travel_time_minutes, 0.0)
 
+    def test_text_and_vehicle_type_normalization(self):
+        engine = EmergencyRoutingEngine(
+            [" A ", " B "],
+            [RoadSegment(" R-1 ", " A ", " B ", 1, allowed_vehicle_types=(" ambulance ",))],
+        )
+        request = RouteRequest(" R-1 ", " A ", " B ", " AMBULANCE ", 5)
+        self.assertEqual(request.request_id, "R-1")
+        self.assertEqual(request.vehicle_type, "ambulance")
+        plan = engine.plan_batch([request])[0]
+        self.assertEqual(plan.path, ("A", "B"))
+        self.assertEqual(plan.road_ids, ("R-1",))
+        self.assertEqual(plan.priority_score, 504)
+
+    def test_duplicate_nodes_after_normalization_are_rejected(self):
+        with self.assertRaisesRegex(ScenarioValidationError, "node cannot contain duplicates"):
+            EmergencyRoutingEngine(["A", " A "], [])
+
     def test_unreachable_destination_is_reported(self):
         plan = self.engine.plan_route(RouteRequest("R1", "D", "A", "police"))
         self.assertEqual(plan.status, "unroutable")

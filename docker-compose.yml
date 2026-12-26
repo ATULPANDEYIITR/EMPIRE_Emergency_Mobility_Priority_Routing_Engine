@@ -1,0 +1,29 @@
+services:
+  empire:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: empire-web:local
+    ports:
+      - "127.0.0.1:${EMPIRE_PORT:-8000}:8000"
+    environment:
+      EMPIRE_DB_PATH: /data/empire.sqlite3
+      EMPIRE_API_TOKEN: ${EMPIRE_API_TOKEN:-}
+      EMPIRE_ALLOWED_HOSTS: ${EMPIRE_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      EMPIRE_RATE_LIMIT_REQUESTS: ${EMPIRE_RATE_LIMIT_REQUESTS:-0}
+      EMPIRE_RATE_LIMIT_WINDOW_SECONDS: ${EMPIRE_RATE_LIMIT_WINDOW_SECONDS:-60}
+    volumes:
+      - empire-data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+
+volumes:
+  empire-data:

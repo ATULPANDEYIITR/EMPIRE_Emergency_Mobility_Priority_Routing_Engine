@@ -113,7 +113,8 @@ def engine_and_requests_from_dict(data: Any) -> tuple[EmergencyRoutingEngine, li
     return EmergencyRoutingEngine(nodes, roads), requests
 
 
-def load_scenario(path: str | Path) -> tuple[EmergencyRoutingEngine, list[RouteRequest]]:
+def load_scenario_dict(path: str | Path) -> dict[str, Any]:
+    """Read and strictly parse a bounded UTF-8 scenario document."""
     scenario_path = Path(path)
     try:
         with scenario_path.open("rb") as source:
@@ -142,4 +143,8 @@ def load_scenario(path: str | Path) -> tuple[EmergencyRoutingEngine, list[RouteR
         raise ScenarioValidationError(
             f"invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
         ) from exc
-    return engine_and_requests_from_dict(data)
+    return _object(data, "scenario")
+
+
+def load_scenario(path: str | Path) -> tuple[EmergencyRoutingEngine, list[RouteRequest]]:
+    return engine_and_requests_from_dict(load_scenario_dict(path))

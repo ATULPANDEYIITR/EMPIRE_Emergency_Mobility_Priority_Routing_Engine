@@ -80,6 +80,43 @@ void test_same_node_and_unreachable() {
            "unreachable route must not report a zero-minute estimate");
 }
 
+void test_input_normalization_matches_python_contract() {
+    const empire::RoutingEngine engine(
+        {" A ", "B "},
+        {{" R-1 ", " A ", " B ", 1.0, true, {" ambulance "}}});
+    const auto route = engine.plan_route(" A ", " B ", " AMBULANCE ");
+    expect(route.reachable, "trimmed, case-insensitive request should be routable");
+    expect(route.nodes == std::vector<std::string>({"A", "B"}),
+           "route nodes should use normalized identifiers");
+    expect(route.road_ids == std::vector<std::string>({"R-1"}),
+           "road identifiers should be normalized");
+    const auto plans = engine.plan_batch({{" REQ-1 ", " A ", " B ", " AMBULANCE ", 5}});
+    expect(plans.size() == 1U && plans[0].request_id == "REQ-1" &&
+               plans[0].vehicle_type == "ambulance" && plans[0].priority_score == 504,
+           "batch request fields should be normalized consistently");
+    expect(empire::RoutingEngine::priority_score(
+               {"REQ-2", "A", "B", " FIRE ", 4}) == 403,
+           "priority_score should normalize vehicle class names");
+}
+
+void test_normalized_duplicate_identifiers_are_rejected() {
+    expect_invalid_argument(
+        [] {
+            const empire::RoutingEngine engine({"A", " A "}, {});
+            (void)engine;
+        },
+        "node identifiers that normalize to the same value must be rejected");
+    const empire::RoutingEngine engine({"A", "B"}, {{"R-1", "A", "B", 1.0, true, {}}});
+    expect_invalid_argument(
+        [&engine] {
+            (void)engine.plan_batch({
+                {"DUP", "A", "B", "ambulance", 3},
+                {" DUP ", "A", "B", "fire", 2},
+            });
+        },
+        "request identifiers that normalize to the same value must be rejected");
+}
+
 void test_invalid_road_cost_rejected() {
     expect_invalid_argument(
         [] {
@@ -159,6 +196,8 @@ int main() {
         test_closed_road_and_vehicle_access();
         test_deterministic_tie_break();
         test_same_node_and_unreachable();
+        test_input_normalization_matches_python_contract();
+        test_normalized_duplicate_identifiers_are_rejected();
         test_invalid_road_cost_rejected();
         test_batch_priority_and_stable_ties();
         test_batch_keeps_unroutable_requests();

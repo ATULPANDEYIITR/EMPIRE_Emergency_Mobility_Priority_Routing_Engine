@@ -13,8 +13,13 @@ EMPIRE is an offline emergency-vehicle route-planning simulator. It calculates t
 - Explicit `planned` and `unroutable` results. Unroutable requests remain visible in batch output.
 - Strict input validation for duplicate identifiers and JSON keys, unknown fields and locations, unsupported vehicle types, invalid travel times, malformed UTF-8/JSON, non-standard numeric constants, and oversized scenario files.
 - A formal JSON Schema at `schemas/scenario.schema.json`.
-- A Python command-line application and a reusable C++17 routing library/demo.
-- Python standard-library runtime. Development tools are installed separately.
+- A Python command-line application, reusable C++17 routing library/demo, and optional local browser application.
+- Optional FastAPI/SQLite web layer with scenario management, API access, health/readiness checks, and a responsive frontend.
+- Paginated scenario search, optimistic revisions, and idempotent create requests.
+- Minimal audit history, versioned scenario import/export, offline network diagnostics, and CSV route reports.
+- SQLite migrations, integrity checks, online backup, and explicit dry-run-first retention cleanup.
+- CLI validation-only, network diagnostics, JSON, and CSV report modes.
+- The routing core retains zero third-party runtime dependencies; the web application is installed as an optional extra.
 
 ## Requirements
 
@@ -44,6 +49,31 @@ python3 main.py --scenario examples/lucknow_demo.json --compact
 ```
 
 A non-zero exit code is returned for invalid input. Validation errors are written to standard error.
+
+## Quick start: local web application
+
+Install the optional application and development dependencies:
+
+```bash
+python -m pip install -e ".[app,dev]"
+```
+
+Start the local browser application:
+
+```bash
+empire-web
+```
+
+Open http://127.0.0.1:8000. The app creates, edits, lists, and deletes named scenarios in a local SQLite database, then plans their route requests. API documentation is available at http://127.0.0.1:8000/api/docs. See [docs/application.md](docs/application.md) for API examples and persistence details.
+
+For the containerized local app, copy `.env.example` to `.env`, optionally set a strong API token, then run:
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+The service is published on 127.0.0.1:8000 by default and stores scenario data in a persistent Docker volume. Stopping the service does not delete that volume.
 
 ## Quick start: C++17
 
@@ -87,7 +117,7 @@ A scenario is a UTF-8 JSON object with `nodes`, `roads`, and optional `requests`
 
 `nodes` must contain unique non-empty strings. Road `id`, `source`, and `target` are required. `travel_time_minutes` must be a positive finite number. `is_open` defaults to `true`. `allowed_vehicle_types` may be omitted or `null` to allow all supported vehicle classes; when supplied, it must be a non-empty list of supported class names. Roads are directed, so a reverse road must be entered separately.
 
-Each request requires a unique `id`, valid `origin` and `destination`, and a supported `vehicle_type`. `emergency_level` is an integer from 1 (lowest) to 5 (highest), defaulting to 3. A higher severity always outranks a lower severity, regardless of vehicle class. The engine does not reserve capacity or prevent two requests from using the same road.
+Each request requires a unique `id`, valid `origin` and `destination`, and a supported `vehicle_type`. `emergency_level` is an integer from 1 (lowest) to 5 (highest), defaulting to 3. A higher severity always outranks a lower severity, regardless of vehicle class. The engine does not reserve capacity or prevent two requests from using the same road. Text identifiers and location names are trimmed at the edges in both implementations. Request vehicle types are case-insensitive and normalized to lowercase; road allow-list entries are trimmed and must use the documented lowercase vehicle names.
 
 The loader limits scenario files to 5 MiB, 10,000 nodes, 50,000 roads, and 10,000 requests. These are input-safety limits, not claims about operational scale.
 
@@ -101,16 +131,17 @@ Each plan contains the request ID, vehicle type, status, ordered node path, road
 
 ## Tests
 
-Install the development dependencies, including Ruff and the JSON Schema validator:
+Install the web and development dependencies, including FastAPI, HTTPX, Ruff, and the JSON Schema validator:
 
 ```bash
-python3 -m pip install -e ".[dev]"
+python3 -m pip install -e ".[app,dev]"
 ```
 
 Run the full local test suites:
 
 ```bash
 python3 -m unittest discover -s tests -v
+ruff check empire tests scripts main.py
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
@@ -122,15 +153,32 @@ Dependabot checks GitHub Actions and pip dependencies weekly. Workflow actions a
 
 ## Configuration
 
-The road network and requests are supplied in the scenario JSON file. No API keys or environment variables are required. `.env.example` is retained as a configuration template for future integrations; do not put secrets in scenario files or commit real credentials.
+The CLI reads the road network and requests from scenario JSON. The optional web app uses `EMPIRE_DB_PATH` for SQLite persistence, `EMPIRE_API_TOKEN` for optional bearer-token protection, and `EMPIRE_ALLOWED_HOSTS` for Host validation. Docker Compose also uses `EMPIRE_PORT`. Optional process-local quotas use `EMPIRE_RATE_LIMIT_REQUESTS` (default 0, disabled) and `EMPIRE_RATE_LIMIT_WINDOW_SECONDS` (default 60). These quotas are not distributed controls. See [.env.example](.env.example) and [docs/application.md](docs/application.md). Do not put real credentials or operationally sensitive data in scenario files, and never commit `.env`.
 
 ## Architecture and safety
 
-- `empire/` contains Python domain validation, routing, bounded scenario loading, and the CLI.
+- `empire/` contains Python domain validation, routing, bounded scenario loading, the CLI, SQLite repository, optional FastAPI service, and packaged browser assets.
 - `schemas/scenario.schema.json` defines the external JSON contract.
 - `cpp/include/empire/routing_engine.hpp` contains the reusable C++17 routing and batch-priority engine.
 - `cpp/src/` contains the C++ demonstration application.
-- `tests/` and `cpp/tests/` cover routing, input validation, restrictions, deterministic tie-breaking, priority ordering, schema validation, and CLI behavior.
+- `tests/` and `cpp/tests/` cover routing, input validation, restrictions, deterministic tie-breaking, priority ordering, schema validation, CLI behavior, API persistence/authentication, and web readiness.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Application and API user guide](docs/application.md)
+- [Scenario transfer](docs/scenario-transfer.md)
+- [Network diagnostics](docs/network-diagnostics.md)
+- [Route reports](docs/route-reports.md)
+- [Audit history](docs/audit-history.md)
+- [API error contract](docs/api-errors.md)
+- [Database schema and migrations](docs/database.md), [migration policy](docs/database-migrations.md), and [maintenance runbook](docs/runbooks/database-maintenance.md)
+- [Retention cleanup](docs/runbooks/retention-cleanup.md)
+- [Developer guide](docs/developer.md)
+- [Deployment](docs/deployment.md)
+- [Security](docs/security.md)
+- [Safety boundaries](docs/safety.md)
+- [Implementation plan](PLAN.md) and [development progress](PROGRESS.md)
 - `docs/architecture.md` describes the design. `docs/safety.md` documents operating assumptions and boundaries.
 
 ## Container image
@@ -151,7 +199,7 @@ The image runs as an unprivileged user. This repository does not publish images 
 
 ## Deployment and integration
 
-There is no production endpoint or infrastructure configuration in the starter repository, so no hosted deployment is claimed. The Docker image packages the offline CLI for controlled environments. Before any operational integration, connect only authoritative road and incident data sources, validate data freshness and route restrictions with the responsible emergency services, provide human review and fail-safe procedures, and complete legal, security, privacy, and field-safety assessments. See `docs/deployment.md` and `docs/safety.md`.
+The repository now includes a separately built local web application image and Docker Compose configuration. This is a self-hosted, single-operator deployment profile, not a hosted production emergency dispatch service. The web app binds to localhost by default, persists scenarios in SQLite, and supports optional bearer-token protection. Remote deployment requires a TLS reverse proxy, secret management, host allow-list configuration, network controls, and a security review. Before any operational integration, connect only authoritative road and incident data sources, validate data freshness and route restrictions with responsible emergency services, provide human review and fail-safe procedures, and complete legal, security, privacy, and field-safety assessments. See [docs/deployment.md](docs/deployment.md), [docs/application.md](docs/application.md), [docs/security.md](docs/security.md), and [docs/safety.md](docs/safety.md).
 
 ## Troubleshooting
 
@@ -166,4 +214,4 @@ There is no production endpoint or infrastructure configuration in the starter r
 
 ## Project status
 
-This release provides an offline routing core and simulator. Live traffic integration, geographic map ingestion, real-world travel-time calibration, concurrent vehicle/capacity optimization, authenticated APIs, dispatch integration, and field validation are intentionally not represented as completed features.
+This release provides an offline routing core, CLI, optional local web app, scenario persistence, and a versioned JSON API. The API supports optional single-token protection but not accounts or role-based permissions. Live traffic integration, geographic map ingestion, real-world travel-time calibration, concurrent vehicle/capacity optimization, dispatch integration, TLS termination, and field validation remain outside the delivered scope.
