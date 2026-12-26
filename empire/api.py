@@ -7,7 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -197,9 +197,20 @@ def create_app(
         tags=["scenarios"],
         dependencies=[Depends(require_api_token)],
     )
-    def list_scenarios() -> dict[str, Any]:
-        items = app.state.store.list_scenarios()
-        return {"items": items, "count": len(items)}
+    def list_scenarios(
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        q: str | None = Query(default=None, max_length=120),
+    ) -> dict[str, Any]:
+        items = app.state.store.list_scenarios(limit=limit, offset=offset, query=q)
+        total = app.state.store.count_scenarios(q)
+        return {
+            "items": items,
+            "count": total,
+            "limit": limit,
+            "offset": offset,
+            "query": q,
+        }
 
     @app.post(
         "/api/v1/scenarios",
