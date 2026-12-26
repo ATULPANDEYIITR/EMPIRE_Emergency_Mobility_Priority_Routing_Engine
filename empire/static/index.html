@@ -17,9 +17,9 @@
         <span><strong>EMPIRE</strong><small>ROUTING ENGINE</small></span>
       </a>
       <div class="sidebar-label">WORKSPACE</div>
-      <div class="nav-item active" aria-current="page">
+      <button class="nav-item active" type="button" aria-current="page">
         <span class="nav-icon">▦</span> Scenario planner
-      </div>
+      </button>
       <div class="sidebar-foot">
         <span class="status-dot"></span>
         <span>Offline planning mode</span>
@@ -94,7 +94,10 @@
       <section class="panel results-panel">
         <div class="panel-heading">
           <div><p class="eyebrow">ROUTE ANALYSIS</p><h2>Planning results</h2></div>
-          <span class="result-note">Estimated travel time · minutes</span>
+          <div class="top-actions">
+            <span class="result-note">Estimated travel time · minutes</span>
+            <button class="button button-secondary" id="export-csv" type="button" disabled>Export CSV</button>
+          </div>
         </div>
         <div id="result-summary" class="result-summary">
           <div class="empty-state"><strong>No route plan yet</strong><p>Save a scenario containing route requests, then select “Save &amp; plan routes”.</p></div>

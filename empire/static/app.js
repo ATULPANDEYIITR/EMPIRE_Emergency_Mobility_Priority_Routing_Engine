@@ -96,6 +96,7 @@ async function loadScenario(id) {
     setEditorScenario(record.scenario);
     byId("editor-title").textContent = "Edit scenario";
     byId("delete-scenario").disabled = false;
+    byId("export-csv").disabled = false;
     renderScenarioList();
     clearResults();
     setNotice("Scenario loaded from local storage.", "success");
@@ -110,6 +111,7 @@ function newScenario() {
   setEditorScenario(SAMPLE_SCENARIO);
   byId("editor-title").textContent = "Create a scenario";
   byId("delete-scenario").disabled = true;
+  byId("export-csv").disabled = true;
   renderScenarioList();
   clearResults();
   setNotice("New scenario ready. Edit the JSON and save it.");
@@ -211,10 +213,41 @@ async function saveScenario() {
   nameInput.value = record.name;
   byId("editor-title").textContent = "Edit scenario";
   byId("delete-scenario").disabled = false;
+  byId("export-csv").disabled = false;
   await refreshScenarios();
   renderScenarioList();
   setNotice("Scenario saved to the local database.", "success");
   return record;
+}
+
+async function exportCsv() {
+  if (!state.selectedId) {
+    setNotice("Save or select a scenario before exporting.", "error");
+    return;
+  }
+  try {
+    const response = await fetch(
+      `/api/v1/scenarios/${encodeURIComponent(state.selectedId)}/plan.csv`,
+      { method: "POST", headers: authHeaders() }
+    );
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      const message = payload.error?.message || payload.detail || `Export failed (${response.status})`;
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = `empire-routes-${state.selectedId}.csv`;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(objectUrl);
+    setNotice("Route report exported as CSV.", "success");
+  } catch (error) {
+    setNotice(error.message, "error");
+  }
 }
 
 async function planScenario() {
@@ -234,6 +267,7 @@ byId("scenario-form").addEventListener("submit", async (event) => {
   try { await saveScenario(); } catch (error) { setNotice(error.message, "error"); }
 });
 byId("plan-scenario").addEventListener("click", planScenario);
+byId("export-csv").addEventListener("click", exportCsv);
 byId("new-scenario").addEventListener("click", newScenario);
 byId("load-example").addEventListener("click", () => setEditorScenario(SAMPLE_SCENARIO));
 byId("delete-scenario").addEventListener("click", async () => {
