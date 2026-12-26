@@ -21,6 +21,7 @@ from .errors import code_for_status, error_payload
 from .models import ScenarioValidationError
 from .request_context import RequestIdMiddleware
 from .reporting import plan_summary, plans_to_csv
+from .rate_limit import SlidingWindowRateLimiter
 from .scenario_transfer import ScenarioTransferError, export_scenario, import_scenario
 from .scenario import engine_and_requests_from_dict
 from .store import (
@@ -68,6 +69,10 @@ def create_app(
     app.state.settings = selected_settings
     app.state.store = ScenarioStore(selected_settings.database_path)
     app.state.api_token = selected_settings.api_token
+    app.state.rate_limiter = SlidingWindowRateLimiter(
+        selected_settings.rate_limit_requests,
+        selected_settings.rate_limit_window_seconds,
+    )
 
     @app.exception_handler(StarletteHTTPException)
     async def handle_http_error(request: Request, exc: StarletteHTTPException):
@@ -184,6 +189,18 @@ def create_app(
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
+    def require_api_rate_limit(request: Request) -> None:
+        if selected_settings.rate_limit_requests == 0:
+            return
+        client_key = request.client.host if request.client is not None else "unknown"
+        allowed, retry_after = app.state.rate_limiter.allow(client_key)
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="Local API request quota exceeded. Retry after the indicated delay.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
@@ -203,7 +220,7 @@ def create_app(
     @app.get(
         "/api/v1/scenarios",
         tags=["scenarios"],
-        dependencies=[Depends(require_api_token)],
+        dependencies=[Depends(require_api_token), Depends(require_api_rate_limit)],
     )
     def list_scenarios(
         limit: int = Query(default=50, ge=1, le=100),
