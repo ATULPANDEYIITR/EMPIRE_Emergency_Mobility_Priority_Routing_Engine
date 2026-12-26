@@ -26,11 +26,13 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install package and lint tool
-        run: python -m pip install --disable-pip-version-check -e ".[dev]"
+        run: python -m pip install --disable-pip-version-check -e ".[app,dev]"
       - name: Lint Python
-        run: ruff check empire tests main.py
+        run: ruff check empire tests scripts main.py
       - name: Compile Python sources
-        run: python -m compileall -q empire tests main.py
+        run: python -m compileall -q empire tests scripts main.py
+      - name: Check frontend JavaScript syntax
+        run: node --check empire/static/app.js
       - name: Run Python tests
         run: python -m unittest discover -s tests -v
       - name: Run sample scenario
@@ -52,12 +54,37 @@ jobs:
         run: ./build/empire_demo
 
   container:
-    name: Docker image smoke test
+    name: Docker CLI and web application smoke tests
     runs-on: ubuntu-latest
+    env:
+      EMPIRE_API_TOKEN: ci-only-${{ github.run_id }}-${{ github.run_attempt }}-empiresmoke-token
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build image
         run: docker build --tag empire-routing:test .
-      - name: Run sample scenario in container
+      - name: Run sample scenario in CLI container
         run: docker run --rm empire-routing:test --scenario examples/lucknow_demo.json --compact
+      - name: Build web application image
+        run: docker build --file Dockerfile.web --tag empire-web:test .
+      - name: Start web application container
+        run: |
+          docker volume create empire-web-ci-data
+          docker run --detach --name empire-web-test --publish 127.0.0.1:8000:8000 --env EMPIRE_API_TOKEN="${EMPIRE_API_TOKEN}" --mount type=volume,source=empire-web-ci-data,target=/data empire-web:test
+      - name: Wait for readiness
+        run: |
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8000/api/v1/readyz; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs empire-web-test
+          exit 1
+      - name: Exercise browser app and API
+        run: python scripts/smoke_web.py --token "${EMPIRE_API_TOKEN}"
+      - name: Clean up web container
+        if: always()
+        run: |
+          docker rm --force empire-web-test || true
+          docker volume rm empire-web-ci-data || true

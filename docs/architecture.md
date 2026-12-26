@@ -31,3 +31,10 @@ For a graph with V locations and E roads, each route calculation uses a binary h
 ## Extension points
 
 A future integration may supply verified road-state and travel-time data through an adapter, but that adapter must define source authentication, timestamps, stale-data handling, access-control provenance, and safe fallback behavior. Any multi-vehicle optimization must model capacity and conflict constraints explicitly rather than assuming independent shortest paths are jointly optimal.
+
+
+## Web application and persistence
+
+The optional FastAPI layer exposes a local browser workspace and versioned JSON API while reusing the Python engine. `empire.store.ScenarioStore` persists validated scenario documents in SQLite using parameterized SQL, short-lived connections, a write-ahead log, a busy timeout, and an index on update time. The browser assets are packaged with the Python distribution and served without third-party client-side libraries. The web layer is optional; the base routing CLI and C++ library remain independent of FastAPI.
+
+Scenario writes are validated by `engine_and_requests_from_dict()` before they reach the repository. API body writes require `Content-Length` and are limited to 6 MiB. Health and readiness endpoints are separate: readiness also performs a database query. When configured, a single bearer token protects scenario APIs; it is intended for a single trusted operator, not multi-user authorization. The default deployment binds the host port to loopback.

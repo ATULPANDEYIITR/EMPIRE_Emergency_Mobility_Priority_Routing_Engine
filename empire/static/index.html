@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101923">
+  <meta name="description" content="Local scenario management and offline emergency mobility route planning.">
+  <title>EMPIRE | Emergency Mobility Routing</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="EMPIRE home">
+        <span class="brand-mark">E</span>
+        <span><strong>EMPIRE</strong><small>ROUTING ENGINE</small></span>
+      </a>
+      <div class="sidebar-label">WORKSPACE</div>
+      <button class="nav-item active" type="button" aria-current="page">
+        <span class="nav-icon">▦</span> Scenario planner
+      </button>
+      <div class="sidebar-foot">
+        <span class="status-dot"></span>
+        <span>Offline planning mode</span>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">OPERATIONS WORKSPACE</p>
+          <h1>Emergency mobility planner</h1>
+        </div>
+        <div class="top-actions">
+          <label class="token-control" for="api-token">
+            <span>API token</span>
+            <input id="api-token" type="password" autocomplete="off" placeholder="Optional for local use">
+          </label>
+          <button class="button button-quiet" id="save-token" type="button">Apply token</button>
+        </div>
+      </header>
+
+      <section class="safety-banner" role="note">
+        <span class="safety-icon">!</span>
+        <div>
+          <strong>Simulation only. Not an emergency dispatch system.</strong>
+          <p>Routes use only the road data you provide. Live traffic is not connected and dispatch is never executed.</p>
+        </div>
+      </section>
+
+      <section class="metric-grid" aria-label="Scenario metrics">
+        <article class="metric-card"><span>Saved scenarios</span><strong id="metric-scenarios">0</strong><small>In local storage</small></article>
+        <article class="metric-card"><span>Locations</span><strong id="metric-nodes">—</strong><small>Selected scenario</small></article>
+        <article class="metric-card"><span>Road segments</span><strong id="metric-roads">—</strong><small>Selected scenario</small></article>
+        <article class="metric-card"><span>Route requests</span><strong id="metric-requests">—</strong><small>Selected scenario</small></article>
+      </section>
+
+      <section class="workspace-grid">
+        <aside class="panel scenario-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">YOUR WORKSPACE</p><h2>Scenarios</h2></div>
+            <button class="button button-small" id="new-scenario" type="button">+ New</button>
+          </div>
+          <div id="scenario-list" class="scenario-list" aria-live="polite">
+            <p class="muted">Loading saved scenarios…</p>
+          </div>
+          <div class="panel-note">Scenario data is stored in the local SQLite database configured for this instance.</div>
+        </aside>
+
+        <section class="panel editor-panel">
+          <div class="panel-heading editor-heading">
+            <div><p class="eyebrow">SCENARIO DESIGN</p><h2 id="editor-title">Create a scenario</h2></div>
+            <span class="local-badge">LOCAL DATA</span>
+          </div>
+          <form id="scenario-form">
+            <label class="field-label" for="scenario-name">Scenario name</label>
+            <input id="scenario-name" class="text-input" type="text" maxlength="120" required placeholder="e.g. City centre response drill">
+            <div class="editor-toolbar">
+              <label class="field-label" for="scenario-json">Road network and requests (JSON)</label>
+              <button class="text-button" id="load-example" type="button">Load example</button>
+            </div>
+            <textarea id="scenario-json" class="json-editor" spellcheck="false" autocapitalize="off" autocomplete="off" required></textarea>
+            <div class="editor-actions">
+              <button class="button button-primary" type="submit" id="save-scenario">Save scenario</button>
+              <button class="button button-secondary" type="button" id="plan-scenario">Save &amp; plan routes</button>
+              <button class="button button-danger-quiet" type="button" id="delete-scenario" disabled>Delete</button>
+            </div>
+          </form>
+          <div id="notice" class="notice" role="status" aria-live="polite"></div>
+        </section>
+      </section>
+
+      <section class="panel results-panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">ROUTE ANALYSIS</p><h2>Planning results</h2></div>
+          <span class="result-note">Estimated travel time · minutes</span>
+        </div>
+        <div id="result-summary" class="result-summary">
+          <div class="empty-state"><strong>No route plan yet</strong><p>Save a scenario containing route requests, then select “Save &amp; plan routes”.</p></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Request</th><th>Vehicle</th><th>Priority</th><th>Status</th><th>Estimated time</th><th>Route</th></tr></thead>
+            <tbody id="results-body"><tr><td colspan="6" class="table-empty">Results will appear here.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>EMPIRE v1.1 · Offline route-planning simulator</span>
+        <span><a href="/api/docs" target="_blank" rel="noreferrer">API reference</a> · <a href="/api/v1/readyz" target="_blank" rel="noreferrer">System readiness</a></span>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

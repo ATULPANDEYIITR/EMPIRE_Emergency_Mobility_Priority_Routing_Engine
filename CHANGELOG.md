@@ -5,6 +5,9 @@ All notable project changes are recorded here.
 ## [Unreleased]
 
 ### Added
+- Added an optional FastAPI web application with responsive browser-based scenario management and route planning.
+- Added SQLite persistence, liveness/readiness endpoints, optional bearer-token protection, and a non-root Docker Compose deployment profile.
+- Added API integration tests and a container-level web application smoke test.
 - Added C++17 `plan_batch()` with Python-compatible emergency priority, stable tie ordering, request validation, and unroutable-request reporting.
 - Expanded the C++ demo to show priority-ordered requests and route summaries.
 - Added a Draft 2020-12 JSON Schema for scenario files and schema-validation tests.
@@ -12,6 +15,8 @@ All notable project changes are recorded here.
 - Added weekly Dependabot update checks for GitHub Actions and pip dependencies.
 
 ### Improved
+- Added Python 3.12 to the CI matrix and validate the web application across the supported Python versions.
+- Hardened container deployment with a read-only root filesystem, dropped capabilities, and localhost-only port publication.
 - Aligned Python and C++ text normalization for identifiers, locations, and request vehicle classes.
 - Added regression coverage for normalized duplicate identifiers and cross-language request normalization.
 - Bounded scenario reads to 5 MiB even if a file changes while being read.
