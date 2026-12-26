@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 from datetime import datetime, timezone
 
 from empire.store import ScenarioStore
@@ -53,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         cutoff = _parse_utc(args.audit_before) if args.audit_before else None
+        if not Path(args.database).is_file():
+            raise FileNotFoundError(f"database file does not exist: {args.database}")
         store = ScenarioStore(args.database)
         now = datetime.now(timezone.utc)
         expired_count = (

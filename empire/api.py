@@ -117,8 +117,10 @@ def create_app(
         if request.method in {"POST", "PUT", "PATCH"} and request.url.path.startswith("/api/"):
             content_length = request.headers.get("content-length")
             if content_length is None:
-                empty_plan = request.method == "POST" and request.url.path.endswith("/plan")
-                if not empty_plan:
+                empty_action = request.method == "POST" and request.url.path.endswith(
+                    ("/plan", "/plan.csv", "/diagnostics")
+                )
+                if not empty_action:
                     return JSONResponse(
                         status_code=411,
                         content=error_payload(
