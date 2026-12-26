@@ -20,7 +20,7 @@ class DatabaseMaintenanceTests(unittest.TestCase):
     def test_integrity_check_reports_schema_and_page_counts(self):
         result = check_database(self.source)
         self.assertEqual(result["integrity"], "ok")
-        self.assertEqual(result["schema_version"], 3)
+        self.assertEqual(result["schema_version"], 4)
         self.assertGreater(result["page_count"], 0)
 
     def test_checkpoint_rejects_invalid_mode(self):

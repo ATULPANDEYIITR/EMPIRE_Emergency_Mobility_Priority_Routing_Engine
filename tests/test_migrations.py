@@ -30,7 +30,7 @@ class MigrationTests(unittest.TestCase):
             }
             self.assertIn("scenarios", tables)
             self.assertIn("audit_events", tables)
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 4)
         finally:
             connection.close()
 
@@ -52,7 +52,7 @@ class MigrationTests(unittest.TestCase):
             ("legacy", "Legacy", "{}", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
         )
         connection.commit()
-        self.assertEqual(apply_migrations(connection), 3)
+        self.assertEqual(apply_migrations(connection), 4)
         revision = connection.execute(
             "SELECT revision FROM scenarios WHERE id = 'legacy'"
         ).fetchone()[0]
@@ -77,7 +77,7 @@ class MigrationTests(unittest.TestCase):
             ("legacy-id", "Legacy", "{}", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
         )
         connection.commit()
-        self.assertEqual(apply_migrations(connection), 2)
+        self.assertEqual(apply_migrations(connection), 4)
         self.assertEqual(
             connection.execute("SELECT name FROM scenarios WHERE id = 'legacy-id'").fetchone()[0],
             "Legacy",
