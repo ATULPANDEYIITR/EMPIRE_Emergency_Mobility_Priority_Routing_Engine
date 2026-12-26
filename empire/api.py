@@ -20,6 +20,7 @@ from .diagnostics import analyze_scenario
 from .errors import code_for_status, error_payload
 from .models import ScenarioValidationError
 from .request_context import RequestIdMiddleware
+from .reporting import plan_summary, plans_to_csv
 from .scenario_transfer import ScenarioTransferError, export_scenario, import_scenario
 from .scenario import engine_and_requests_from_dict
 from .store import ScenarioStore
@@ -301,6 +302,36 @@ def create_app(
             "plans": [plan.to_dict() for plan in plans],
             "summary": summary,
         }
+
+    @app.post(
+        "/api/v1/scenarios/{scenario_id}/plan.csv",
+        tags=["routing"],
+        dependencies=[Depends(require_api_token)],
+    )
+    def export_plan_csv(scenario_id: str, request: Request) -> Response:
+        record = app.state.store.get_scenario(scenario_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Scenario not found.")
+        engine, requests = _build_scenario(record["scenario"])
+        plans = engine.plan_batch(requests)
+        summary = plan_summary(plans)
+        app.state.store.record_audit_event(
+            "route.csv_exported",
+            request.state.request_id,
+            scenario_id=scenario_id,
+            metadata={
+                "route_count": summary["total"],
+                "planned_count": summary["planned"],
+                "unroutable_count": summary["unroutable"],
+            },
+        )
+        return Response(
+            content=plans_to_csv(plans),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="empire-routes-{record["id"]}.csv"'
+            },
+        )
 
     @app.post(
         "/api/v1/scenarios/{scenario_id}/diagnostics",
