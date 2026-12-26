@@ -7,6 +7,7 @@ import json
 import sys
 
 from .models import ScenarioValidationError
+from .reporting import plans_to_csv
 from .diagnostics import analyze_scenario
 from .scenario import engine_and_requests_from_dict, load_scenario, load_scenario_dict
 
@@ -18,6 +19,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--scenario", required=True, help="Path to a UTF-8 JSON scenario file")
     parser.add_argument("--compact", action="store_true", help="Write compact JSON output")
+    parser.add_argument(
+        "--format",
+        choices=("json", "csv"),
+        default="json",
+        help="Output format for route planning (default: json).",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--validate-only",
@@ -33,7 +40,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.format == "csv" and (args.validate_only or args.diagnostics):
+        parser.error("--format csv is only available for route planning")
     try:
         if args.validate_only:
             data = load_scenario_dict(args.scenario)
@@ -61,7 +71,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"EMPIRE input error: {exc}", file=sys.stderr)
         return 2
 
-    print(json.dumps(result, indent=None if args.compact else 2, sort_keys=True))
+    if args.format == "csv":
+        sys.stdout.buffer.write(plans_to_csv(plans))
+    else:
+        print(json.dumps(result, indent=None if args.compact else 2, sort_keys=True))
     return 0
 
 

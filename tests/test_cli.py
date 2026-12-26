@@ -29,6 +29,44 @@ class CliTests(unittest.TestCase):
         self.assertEqual(payload["plans"][0]["request_id"], "AMB-001")
         self.assertEqual(payload["plans"][0]["status"], "planned")
 
+    def test_csv_output_uses_route_report_columns(self):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "main.py"),
+                "--scenario",
+                str(ROOT / "examples" / "lucknow_demo.json"),
+                "--format",
+                "csv",
+            ],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.startswith("request_id,vehicle_type,status,priority_score"))
+        self.assertIn("AMB-001", result.stdout)
+
+    def test_csv_is_rejected_for_validation_only(self):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "main.py"),
+                "--scenario",
+                str(ROOT / "examples" / "lucknow_demo.json"),
+                "--format",
+                "csv",
+                "--validate-only",
+            ],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("only available for route planning", result.stderr)
+
     def test_validate_only_reports_counts_without_route_planning(self):
         result = subprocess.run(
             [
