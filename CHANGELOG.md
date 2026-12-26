@@ -5,6 +5,15 @@ All notable project changes are recorded here.
 ## [Unreleased]
 
 ### Added
+- Added immutable runtime settings with secret-safe representation and optional per-client API quotas.
+- Added request correlation identifiers and stable API error envelopes.
+- Added bounded scenario pagination/search, optimistic revisions/ETags, and idempotent scenario creation.
+- Added SQLite schema migrations through version 4 for scenarios, audit events, scenario revisions, and idempotency keys.
+- Added privacy-bounded transactional audit events and protected audit-history API.
+- Added strict versioned scenario import/export, offline road-network diagnostics, and safe CSV route reports.
+- Added dry-run-first database retention cleanup, integrity checking, online backup, and operational runbooks.
+- Added CLI validation-only, diagnostics, and CSV report modes.
+- Added browser workflows for network diagnostics, JSON scenario import, CSV export, and audit history.
 - Added an optional FastAPI web application with responsive browser-based scenario management and route planning.
 - Added SQLite persistence, liveness/readiness endpoints, optional bearer-token protection, and a non-root Docker Compose deployment profile.
 - Added API integration tests and a container-level web application smoke test.
@@ -15,6 +24,8 @@ All notable project changes are recorded here.
 - Added weekly Dependabot update checks for GitHub Actions and pip dependencies.
 
 ### Improved
+- Added regression coverage for migrations, audit transactions, idempotency, stale edits, import/export, diagnostics, reporting, cleanup, and configurable rate limits.
+- Expanded deployment and developer documentation for local operations, retention, backup/restore, and security boundaries.
 - Added Python 3.12 to the CI matrix and validate the web application across the supported Python versions.
 - Hardened container deployment with a read-only root filesystem, dropped capabilities, and localhost-only port publication.
 - Aligned Python and C++ text normalization for identifiers, locations, and request vehicle classes.
