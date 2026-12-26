@@ -6,7 +6,6 @@ from fastapi.testclient import TestClient
 
 from empire.api import create_app
 
-
 SAMPLE = {
     "nodes": ["A", "B", "C"],
     "roads": [

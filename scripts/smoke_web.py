@@ -7,7 +7,6 @@ import json
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-
 SCENARIO = {
     "nodes": ["Origin", "Junction", "Destination"],
     "roads": [
