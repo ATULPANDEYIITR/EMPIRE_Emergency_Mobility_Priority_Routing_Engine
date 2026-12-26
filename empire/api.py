@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -19,6 +19,7 @@ from .config import AppSettings
 from .errors import code_for_status, error_payload
 from .models import ScenarioValidationError
 from .request_context import RequestIdMiddleware
+from .scenario_transfer import ScenarioTransferError, export_scenario, import_scenario
 from .scenario import engine_and_requests_from_dict
 from .store import ScenarioStore
 
@@ -299,6 +300,42 @@ def create_app(
             "plans": [plan.to_dict() for plan in plans],
             "summary": summary,
         }
+
+    @app.get(
+        "/api/v1/scenarios/{scenario_id}/export",
+        tags=["scenarios"],
+        dependencies=[Depends(require_api_token)],
+    )
+    def export_saved_scenario(scenario_id: str) -> Response:
+        record = app.state.store.get_scenario(scenario_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Scenario not found.")
+        try:
+            content = export_scenario(record["name"], record["scenario"])
+        except ScenarioTransferError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        filename = f"empire-scenario-{record['id']}.json"
+        return Response(
+            content=content,
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    @app.post(
+        "/api/v1/scenarios/import",
+        status_code=status.HTTP_201_CREATED,
+        tags=["scenarios"],
+        dependencies=[Depends(require_api_token)],
+    )
+    async def import_saved_scenario(request: Request) -> dict[str, Any]:
+        try:
+            name, scenario = import_scenario(await request.body())
+            _validate_scenario(scenario)
+        except ScenarioTransferError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return app.state.store.create_scenario(
+            name, scenario, request_id=request.state.request_id
+        )
 
     @app.get(
         "/api/v1/audit",
