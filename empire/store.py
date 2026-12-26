@@ -102,7 +102,7 @@ class ScenarioStore:
                 row = connection.execute("SELECT COUNT(*) FROM scenarios").fetchone()
             else:
                 row = connection.execute(
-                    "SELECT COUNT(*) FROM scenarios WHERE name LIKE ? ESCAPE '\\\\'",
+                    "SELECT COUNT(*) FROM scenarios WHERE name LIKE ? ESCAPE '\\'",
                     (pattern,),
                 ).fetchone()
         return int(row[0])
@@ -115,7 +115,7 @@ class ScenarioStore:
         sql = "SELECT id, name, created_at, updated_at FROM scenarios "
         parameters: tuple[Any, ...] = ()
         if pattern is not None:
-            sql += "WHERE name LIKE ? ESCAPE '\\\\' "
+            sql += "WHERE name LIKE ? ESCAPE '\\' "
             parameters = (pattern,)
         sql += "ORDER BY updated_at DESC, id LIMIT ? OFFSET ?"
         parameters += (limit, offset)
