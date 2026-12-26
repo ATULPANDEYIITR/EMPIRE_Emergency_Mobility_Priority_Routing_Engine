@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 
-CURRENT_SCHEMA_VERSION = 2
+CURRENT_SCHEMA_VERSION = 3
 
 
 def _migration_1(connection: sqlite3.Connection) -> None:
@@ -24,6 +24,16 @@ def _migration_1(connection: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_scenarios_updated_at "
         "ON scenarios(updated_at DESC, id)"
     )
+
+
+def _migration_3(connection: sqlite3.Connection) -> None:
+    columns = {
+        row[1] for row in connection.execute("PRAGMA table_info(scenarios)").fetchall()
+    }
+    if "revision" not in columns:
+        connection.execute(
+            "ALTER TABLE scenarios ADD COLUMN revision INTEGER NOT NULL DEFAULT 1"
+        )
 
 
 def _migration_2(connection: sqlite3.Connection) -> None:
@@ -53,6 +63,7 @@ def _migration_2(connection: sqlite3.Connection) -> None:
 MIGRATIONS: dict[int, Callable[[sqlite3.Connection], None]] = {
     1: _migration_1,
     2: _migration_2,
+    3: _migration_3,
 }
 
 
