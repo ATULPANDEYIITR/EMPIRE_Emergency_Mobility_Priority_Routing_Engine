@@ -81,12 +81,46 @@ class ScenarioStore:
         with self._connection() as connection:
             return connection.execute("SELECT 1").fetchone()[0] == 1
 
-    def list_scenarios(self) -> list[dict[str, Any]]:
+    @staticmethod
+    def _search_pattern(query: str | None) -> str | None:
+        if query is None or not query.strip():
+            return None
+        escaped = query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return f"%{escaped}%"
+
+    @staticmethod
+    def _validate_page(limit: int, offset: int) -> None:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("limit must be an integer from 1 to 100")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise ValueError("offset must be a non-negative integer")
+
+    def count_scenarios(self, query: str | None = None) -> int:
+        pattern = self._search_pattern(query)
         with self._connection() as connection:
-            rows = connection.execute(
-                "SELECT id, name, created_at, updated_at FROM scenarios "
-                "ORDER BY updated_at DESC, id"
-            ).fetchall()
+            if pattern is None:
+                row = connection.execute("SELECT COUNT(*) FROM scenarios").fetchone()
+            else:
+                row = connection.execute(
+                    "SELECT COUNT(*) FROM scenarios WHERE name LIKE ? ESCAPE '\\\\'",
+                    (pattern,),
+                ).fetchone()
+        return int(row[0])
+
+    def list_scenarios(
+        self, *, limit: int = 50, offset: int = 0, query: str | None = None
+    ) -> list[dict[str, Any]]:
+        self._validate_page(limit, offset)
+        pattern = self._search_pattern(query)
+        sql = "SELECT id, name, created_at, updated_at FROM scenarios "
+        parameters: tuple[Any, ...] = ()
+        if pattern is not None:
+            sql += "WHERE name LIKE ? ESCAPE '\\\\' "
+            parameters = (pattern,)
+        sql += "ORDER BY updated_at DESC, id LIMIT ? OFFSET ?"
+        parameters += (limit, offset)
+        with self._connection() as connection:
+            rows = connection.execute(sql, parameters).fetchall()
         return [self._record(row, include_scenario=False) for row in rows]
 
     def get_scenario(self, scenario_id: str) -> dict[str, Any] | None:
