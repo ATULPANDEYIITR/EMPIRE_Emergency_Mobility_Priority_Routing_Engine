@@ -15,6 +15,10 @@ EMPIRE is an offline emergency-vehicle route-planning simulator. It calculates t
 - A formal JSON Schema at `schemas/scenario.schema.json`.
 - A Python command-line application, reusable C++17 routing library/demo, and optional local browser application.
 - Optional FastAPI/SQLite web layer with scenario management, API access, health/readiness checks, and a responsive frontend.
+- Paginated scenario search, optimistic revisions, and idempotent create requests.
+- Minimal audit history, versioned scenario import/export, offline network diagnostics, and CSV route reports.
+- SQLite migrations, integrity checks, online backup, and explicit dry-run-first retention cleanup.
+- CLI validation-only, network diagnostics, JSON, and CSV report modes.
 - The routing core retains zero third-party runtime dependencies; the web application is installed as an optional extra.
 
 ## Requirements
@@ -149,7 +153,7 @@ Dependabot checks GitHub Actions and pip dependencies weekly. Workflow actions a
 
 ## Configuration
 
-The CLI reads the road network and requests from scenario JSON. The optional web app uses `EMPIRE_DB_PATH` for SQLite persistence, `EMPIRE_API_TOKEN` for optional bearer-token protection, and `EMPIRE_ALLOWED_HOSTS` for Host validation. Docker Compose also uses `EMPIRE_PORT`. See [.env.example](.env.example) and [docs/application.md](docs/application.md). Do not put real credentials or operationally sensitive data in scenario files, and never commit `.env`.
+The CLI reads the road network and requests from scenario JSON. The optional web app uses `EMPIRE_DB_PATH` for SQLite persistence, `EMPIRE_API_TOKEN` for optional bearer-token protection, and `EMPIRE_ALLOWED_HOSTS` for Host validation. Docker Compose also uses `EMPIRE_PORT`. Optional process-local quotas use `EMPIRE_RATE_LIMIT_REQUESTS` (default 0, disabled) and `EMPIRE_RATE_LIMIT_WINDOW_SECONDS` (default 60). These quotas are not distributed controls. See [.env.example](.env.example) and [docs/application.md](docs/application.md). Do not put real credentials or operationally sensitive data in scenario files, and never commit `.env`.
 
 ## Architecture and safety
 
@@ -163,7 +167,13 @@ The CLI reads the road network and requests from scenario JSON. The optional web
 
 - [Architecture](docs/architecture.md)
 - [Application and API user guide](docs/application.md)
-- [Database schema and backup](docs/database.md)
+- [Scenario transfer](docs/scenario-transfer.md)
+- [Network diagnostics](docs/network-diagnostics.md)
+- [Route reports](docs/route-reports.md)
+- [Audit history](docs/audit-history.md)
+- [API error contract](docs/api-errors.md)
+- [Database schema and migrations](docs/database.md), [migration policy](docs/database-migrations.md), and [maintenance runbook](docs/runbooks/database-maintenance.md)
+- [Retention cleanup](docs/runbooks/retention-cleanup.md)
 - [Developer guide](docs/developer.md)
 - [Deployment](docs/deployment.md)
 - [Security](docs/security.md)
