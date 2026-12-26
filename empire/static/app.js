@@ -230,6 +230,38 @@ async function saveScenario() {
   return record;
 }
 
+async function importScenarioFile(file) {
+  if (!file) return;
+  const maxBytes = 5 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    setNotice("Import file exceeds the 5 MiB limit.", "error");
+    return;
+  }
+  try {
+    const content = await file.text();
+    const record = await api("/api/v1/scenarios/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: content
+    });
+    state.selectedId = record.id;
+    state.revision = record.revision;
+    nameInput.value = record.name;
+    setEditorScenario(record.scenario);
+    byId("editor-title").textContent = "Imported scenario";
+    byId("delete-scenario").disabled = false;
+    byId("export-csv").disabled = false;
+    byId("diagnostics-panel").hidden = true;
+    await refreshScenarios();
+    renderScenarioList();
+    setNotice("Scenario imported and saved as a new record.", "success");
+  } catch (error) {
+    setNotice(error.message, "error");
+  } finally {
+    byId("scenario-import-file").value = "";
+  }
+}
+
 async function analyzeScenario() {
   if (!state.selectedId) {
     setNotice("Save or select a scenario before running diagnostics.", "error");
@@ -328,6 +360,10 @@ byId("plan-scenario").addEventListener("click", planScenario);
 byId("analyze-scenario").addEventListener("click", analyzeScenario);
 byId("export-csv").addEventListener("click", exportCsv);
 byId("new-scenario").addEventListener("click", newScenario);
+byId("import-scenario").addEventListener("click", () => byId("scenario-import-file").click());
+byId("scenario-import-file").addEventListener("change", (event) => {
+  importScenarioFile(event.target.files?.[0]);
+});
 byId("load-example").addEventListener("click", () => setEditorScenario(SAMPLE_SCENARIO));
 byId("delete-scenario").addEventListener("click", async () => {
   if (!state.selectedId || !window.confirm("Delete this saved scenario?")) return;
