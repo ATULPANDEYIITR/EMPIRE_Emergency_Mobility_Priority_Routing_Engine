@@ -426,3 +426,41 @@ class ScenarioStore:
                     "SELECT COUNT(*) FROM audit_events WHERE scenario_id = ?", (scenario_id,)
                 ).fetchone()
         return int(row[0])
+
+    @staticmethod
+    def _aware_utc_timestamp(value: datetime) -> str:
+        if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("timestamp must be a timezone-aware datetime")
+        return value.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+    def count_expired_idempotency_keys(self, now: datetime | None = None) -> int:
+        timestamp = self._aware_utc_timestamp(now or datetime.now(timezone.utc))
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) FROM idempotency_keys WHERE expires_at <= ?", (timestamp,)
+            ).fetchone()
+        return int(row[0])
+
+    def purge_expired_idempotency_keys(self, now: datetime | None = None) -> int:
+        timestamp = self._aware_utc_timestamp(now or datetime.now(timezone.utc))
+        with self._connection() as connection:
+            cursor = connection.execute(
+                "DELETE FROM idempotency_keys WHERE expires_at <= ?", (timestamp,)
+            )
+        return cursor.rowcount
+
+    def count_audit_events_before(self, cutoff: datetime) -> int:
+        timestamp = self._aware_utc_timestamp(cutoff)
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) FROM audit_events WHERE created_at < ?", (timestamp,)
+            ).fetchone()
+        return int(row[0])
+
+    def purge_audit_events_before(self, cutoff: datetime) -> int:
+        timestamp = self._aware_utc_timestamp(cutoff)
+        with self._connection() as connection:
+            cursor = connection.execute(
+                "DELETE FROM audit_events WHERE created_at < ?", (timestamp,)
+            )
+        return cursor.rowcount
