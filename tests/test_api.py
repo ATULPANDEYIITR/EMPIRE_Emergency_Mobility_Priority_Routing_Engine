@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from empire.api import create_app
+from empire.config import AppSettings
 
 SAMPLE = {
     "nodes": ["A", "B", "C"],
@@ -127,6 +128,39 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(allowed.status_code, 200)
         finally:
             client.close()
+
+    def test_app_settings_object_controls_token_and_allowed_hosts(self):
+        token = "settings-token-" + ("z" * 40)
+        settings = AppSettings.from_env({
+            "EMPIRE_DB_PATH": str(self.database_path),
+            "EMPIRE_API_TOKEN": token,
+            "EMPIRE_ALLOWED_HOSTS": "testserver",
+        })
+        configured = create_app(settings=settings)
+        with TestClient(configured) as client:
+            self.assertEqual(client.get("/api/v1/scenarios").status_code, 401)
+            allowed = client.get(
+                "/api/v1/scenarios",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            self.assertEqual(allowed.status_code, 200)
+            self.assertEqual(client.get("/", headers={"Host": "localhost"}).status_code, 400)
+
+    def test_custom_api_body_limit_is_applied(self):
+        settings = AppSettings(
+            database_path=self.database_path,
+            api_token=None,
+            allowed_hosts=("testserver",),
+            max_api_body_bytes=1024,
+        )
+        configured = create_app(settings=settings)
+        with TestClient(configured) as client:
+            response = client.post(
+                "/api/v1/scenarios",
+                content=b"x" * 1025,
+                headers={"Content-Type": "application/json"},
+            )
+            self.assertEqual(response.status_code, 413)
 
     def test_weak_api_token_is_rejected_at_startup(self):
         with self.assertRaises(ValueError):

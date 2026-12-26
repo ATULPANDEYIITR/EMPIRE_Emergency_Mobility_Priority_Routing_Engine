@@ -102,3 +102,8 @@ docker compose start
 ```
 
 Protect backups as operational data. Use synthetic scenarios during development and testing.
+
+
+## Centralized application settings
+
+The optional web layer reads runtime values through the immutable `AppSettings` object. Supported environment variables are `EMPIRE_DB_PATH`, `EMPIRE_API_TOKEN`, and `EMPIRE_ALLOWED_HOSTS`. Defaults bind the web app to local hostnames and store data in `./data/empire.sqlite3`. A configured token must contain at least 32 characters. Settings may also be injected directly when constructing an app for integration tests. The bearer token is excluded from the settings representation to prevent accidental display in diagnostic output.
