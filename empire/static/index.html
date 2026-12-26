@@ -60,7 +60,11 @@
         <aside class="panel scenario-panel">
           <div class="panel-heading">
             <div><p class="eyebrow">YOUR WORKSPACE</p><h2>Scenarios</h2></div>
-            <button class="button button-small" id="new-scenario" type="button">+ New</button>
+            <div class="editor-actions">
+              <button class="button button-small" id="new-scenario" type="button">+ New</button>
+              <button class="button button-small" id="import-scenario" type="button">Import JSON</button>
+              <input id="scenario-import-file" type="file" accept=".json,application/json" hidden>
+            </div>
           </div>
           <div id="scenario-list" class="scenario-list" aria-live="polite">
             <p class="muted">Loading saved scenarios…</p>
