@@ -30,6 +30,14 @@ class MigrationTests(unittest.TestCase):
             }
             self.assertIn("scenarios", tables)
             self.assertIn("audit_events", tables)
+            self.assertIn("idempotency_keys", tables)
+            indexes = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'index'"
+                )
+            }
+            self.assertIn("idx_idempotency_keys_expires_at", indexes)
             self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 4)
         finally:
             connection.close()
@@ -95,7 +103,7 @@ class MigrationTests(unittest.TestCase):
 
     def test_reapplying_migrations_is_idempotent(self):
         with self.connect() as connection:
-            self.assertEqual(apply_migrations(connection), 2)
+            self.assertEqual(apply_migrations(connection), 4)
             self.assertEqual(apply_migrations(connection), 2)
             self.assertEqual(
                 connection.execute("SELECT COUNT(*) FROM sqlite_master WHERE name = 'audit_events'").fetchone()[0],
@@ -106,7 +114,7 @@ class MigrationTests(unittest.TestCase):
         store = ScenarioStore(self.database)
         self.assertTrue(store.ping())
         with sqlite3.connect(self.database) as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 4)
 
 
 if __name__ == "__main__":
