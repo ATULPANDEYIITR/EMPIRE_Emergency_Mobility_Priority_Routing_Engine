@@ -10,8 +10,10 @@ The schema version is stored in SQLite `PRAGMA user_version`.
 |---:|---|
 | 1 | Create the scenarios table and update-time index |
 | 2 | Create the append-only audit-events table and indexes |
+| 3 | Add the scenario revision counter for optimistic concurrency |
+| 4 | Add scoped idempotency-key storage and expiry index |
 
-The current schema version is exposed as `CURRENT_SCHEMA_VERSION` in `empire.migrations`.
+The current schema version is **4**, exposed as `CURRENT_SCHEMA_VERSION` in `empire.migrations`.
 
 ## Migration behavior
 
@@ -23,7 +25,7 @@ The current schema version is exposed as `CURRENT_SCHEMA_VERSION` in `empire.mig
 6. It commits all pending changes together. On any exception it rolls back.
 7. If a database was created by a newer EMPIRE release, startup fails closed instead of attempting to downgrade it.
 
-Migration functions must be deterministic and safe to execute on a database version immediately preceding their own version. Existing scenario rows are retained when version 1 is applied to a legacy database that already contains the scenarios table.
+Migration functions must be deterministic and safe to execute on a database version immediately preceding their own version. Existing scenario rows are retained when version 1 is applied to a legacy database that already contains the scenarios table. Migration 3 adds `revision` with a default value of 1 so existing scenarios remain updateable. Migration 4 creates the idempotency registry without changing saved scenario content.
 
 ## Adding a migration
 

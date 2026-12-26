@@ -17,6 +17,7 @@ The schema is initialized by `empire.store.ScenarioStore` when the application s
 | `scenario_json` | TEXT | NOT NULL | Validated scenario document serialized as JSON |
 | `created_at` | TEXT | NOT NULL | UTC creation timestamp |
 | `updated_at` | TEXT | NOT NULL | UTC last-update timestamp |
+| `revision` | INTEGER | NOT NULL, default 1 | Optimistic concurrency revision
 
 The application creates the table with the equivalent DDL:
 
@@ -41,20 +42,23 @@ Timestamps are stored as ISO 8601 UTC strings at second precision. Scenario JSON
 
 ## Route-plan persistence
 
-Route plans are calculated when the planning endpoint is called. The current release does not store route results, road graphs separately, user accounts, audit events, or dispatch records in SQLite. Planning responses are returned to the caller and are not persisted as historical plans.
+Route plans are calculated when the planning endpoint is called. The current release does not store route results, road graphs separately, user accounts, or dispatch records in SQLite. It stores minimal append-only audit events and idempotency response snapshots. Planning responses are returned to the caller and are not persisted as historical plans.
 
 ## Transactions and access
 
 - SQL values are passed through bound parameters.
 - Create/update/delete operations execute inside SQLite transactions.
 - Each repository operation closes its connection after use.
+- Scenario updates may include an expected revision and are rejected when based on stale data.
+- Create requests may use an idempotency key to safely replay the original response within its retention window.
+- Scenario mutation audit records are written in the same transaction as the mutation.
 - The scenario list uses the `updated_at` index.
 - The application applies owner-only file permissions on POSIX systems where supported. This is not encryption.
 - The Compose volume is writable by the unprivileged application container user.
 
 ## Migrations
 
-There is no migration framework or versioned migration history in this release. The schema is initialized with `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`. This does not migrate an existing database when columns or constraints change.
+A versioned migration registry uses SQLite `PRAGMA user_version`. The application currently applies four ordered migrations: (1) scenarios table and update-time index, (2) audit events and indexes, (3) scenario revision counter, and (4) idempotency-key registry. Migrations run in an exclusive transaction and the application refuses to open a database created by a newer schema version. See [database-migrations.md](database-migrations.md).
 
 Before changing a persisted schema:
 1. Define a numbered migration and the supported upgrade path.
