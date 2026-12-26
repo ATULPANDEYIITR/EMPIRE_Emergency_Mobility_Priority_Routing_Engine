@@ -10,6 +10,8 @@ services:
       EMPIRE_DB_PATH: /data/empire.sqlite3
       EMPIRE_API_TOKEN: ${EMPIRE_API_TOKEN:-}
       EMPIRE_ALLOWED_HOSTS: ${EMPIRE_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      EMPIRE_RATE_LIMIT_REQUESTS: ${EMPIRE_RATE_LIMIT_REQUESTS:-0}
+      EMPIRE_RATE_LIMIT_WINDOW_SECONDS: ${EMPIRE_RATE_LIMIT_WINDOW_SECONDS:-60}
     volumes:
       - empire-data:/data
     restart: unless-stopped
