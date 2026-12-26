@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import AppSettings
+from .diagnostics import analyze_scenario
 from .errors import code_for_status, error_payload
 from .models import ScenarioValidationError
 from .request_context import RequestIdMiddleware
@@ -299,6 +300,32 @@ def create_app(
             "dispatch_executed": False,
             "plans": [plan.to_dict() for plan in plans],
             "summary": summary,
+        }
+
+    @app.post(
+        "/api/v1/scenarios/{scenario_id}/diagnostics",
+        tags=["routing"],
+        dependencies=[Depends(require_api_token)],
+    )
+    def scenario_diagnostics(scenario_id: str, request: Request) -> dict[str, Any]:
+        record = app.state.store.get_scenario(scenario_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Scenario not found.")
+        result = analyze_scenario(record["scenario"])
+        app.state.store.record_audit_event(
+            "scenario.analyzed",
+            request.state.request_id,
+            scenario_id=scenario_id,
+            metadata={
+                "route_count": result["requests"]["total"],
+                "planned_count": result["requests"]["planned"],
+                "unroutable_count": result["requests"]["unroutable"],
+            },
+        )
+        return {
+            "scenario_id": scenario_id,
+            "scenario_name": record["name"],
+            **result,
         }
 
     @app.get(
