@@ -7,7 +7,8 @@ import json
 import sys
 
 from .models import ScenarioValidationError
-from .scenario import load_scenario
+from .diagnostics import analyze_scenario
+from .scenario import engine_and_requests_from_dict, load_scenario, load_scenario_dict
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -17,24 +18,49 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--scenario", required=True, help="Path to a UTF-8 JSON scenario file")
     parser.add_argument("--compact", action="store_true", help="Write compact JSON output")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--validate-only",
+        action="store_true",
+        help="Validate the scenario and report collection counts without route planning.",
+    )
+    mode.add_argument(
+        "--diagnostics",
+        action="store_true",
+        help="Analyze graph structure and route feasibility without external data.",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        engine, requests = load_scenario(args.scenario)
-        plans = engine.plan_batch(requests)
+        if args.validate_only:
+            data = load_scenario_dict(args.scenario)
+            engine, requests = engine_and_requests_from_dict(data)
+            result = {
+                "valid": True,
+                "nodes": len(engine.nodes),
+                "roads": sum(len(roads) for roads in engine._adjacency.values()),
+                "requests": len(requests),
+                "live_traffic_used": False,
+                "dispatch_executed": False,
+            }
+        elif args.diagnostics:
+            result = analyze_scenario(load_scenario_dict(args.scenario))
+        else:
+            engine, requests = load_scenario(args.scenario)
+            plans = engine.plan_batch(requests)
+            result = {
+                "planner": "EMPIRE offline emergency mobility routing simulator",
+                "live_traffic_used": False,
+                "dispatch_executed": False,
+                "plans": [plan.to_dict() for plan in plans],
+            }
     except ScenarioValidationError as exc:
         print(f"EMPIRE input error: {exc}", file=sys.stderr)
         return 2
 
-    result = {
-        "planner": "EMPIRE offline emergency mobility routing simulator",
-        "live_traffic_used": False,
-        "dispatch_executed": False,
-        "plans": [plan.to_dict() for plan in plans],
-    }
     print(json.dumps(result, indent=None if args.compact else 2, sort_keys=True))
     return 0
 

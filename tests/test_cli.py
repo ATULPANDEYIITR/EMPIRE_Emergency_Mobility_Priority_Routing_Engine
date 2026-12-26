@@ -29,6 +29,48 @@ class CliTests(unittest.TestCase):
         self.assertEqual(payload["plans"][0]["request_id"], "AMB-001")
         self.assertEqual(payload["plans"][0]["status"], "planned")
 
+    def test_validate_only_reports_counts_without_route_planning(self):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "main.py"),
+                "--scenario",
+                str(ROOT / "examples" / "lucknow_demo.json"),
+                "--validate-only",
+            ],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["valid"])
+        self.assertGreater(payload["nodes"], 0)
+        self.assertGreater(payload["roads"], 0)
+        self.assertGreater(payload["requests"], 0)
+        self.assertNotIn("plans", payload)
+
+    def test_diagnostics_reports_graph_structure(self):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "main.py"),
+                "--scenario",
+                str(ROOT / "examples" / "lucknow_demo.json"),
+                "--diagnostics",
+            ],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertIn("network", payload)
+        self.assertIn("weakly_connected_components", payload["network"])
+        self.assertFalse(payload["live_traffic_used"])
+
     def test_invalid_json_returns_actionable_error(self):
         with tempfile.TemporaryDirectory() as directory:
             scenario = Path(directory) / "broken.json"
