@@ -70,32 +70,32 @@ def create_app(
 
     @app.middleware("http")
     async def request_size_limit(request: Request, call_next):
-        if (
-            request.method in {"POST", "PUT", "PATCH"}
-            and request.url.path.startswith("/api/")
-            and not request.url.path.endswith("/plan")
-        ):
+        if request.method in {"POST", "PUT", "PATCH"} and request.url.path.startswith("/api/"):
             content_length = request.headers.get("content-length")
             if content_length is None:
-                return JSONResponse(
-                    status_code=411,
-                    content={"detail": "Content-Length is required for API write requests."},
-                )
-            try:
-                too_large = int(content_length) > MAX_API_BODY_BYTES
-            except ValueError:
-                return JSONResponse(
-                    status_code=400, content={"detail": "Invalid Content-Length header."}
-                )
-            if int(content_length) < 0:
-                return JSONResponse(
-                    status_code=400, content={"detail": "Content-Length cannot be negative."}
-                )
-            if too_large:
-                return JSONResponse(
-                    status_code=413,
-                    content={"detail": "API request body exceeds the 6 MiB limit."},
-                )
+                empty_plan = request.method == "POST" and request.url.path.endswith("/plan")
+                if not empty_plan:
+                    return JSONResponse(
+                        status_code=411,
+                        content={"detail": "Content-Length is required for API write requests."},
+                    )
+            else:
+                try:
+                    body_size = int(content_length)
+                except ValueError:
+                    return JSONResponse(
+                        status_code=400, content={"detail": "Invalid Content-Length header."}
+                    )
+                if body_size < 0:
+                    return JSONResponse(
+                        status_code=400,
+                        content={"detail": "Content-Length cannot be negative."},
+                    )
+                if body_size > MAX_API_BODY_BYTES:
+                    return JSONResponse(
+                        status_code=413,
+                        content={"detail": "API request body exceeds the 6 MiB limit."},
+                    )
         return await call_next(request)
 
     @app.middleware("http")
