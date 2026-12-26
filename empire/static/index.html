@@ -37,6 +37,7 @@
             <span>API token</span>
             <input id="api-token" type="password" autocomplete="off" placeholder="Optional for local use">
           </label>
+          <button class="button button-quiet" id="show-audit" type="button">Audit history</button>
           <button class="button button-quiet" id="save-token" type="button">Apply token</button>
         </div>
       </header>
@@ -116,6 +117,19 @@
           <table>
             <thead><tr><th>Request</th><th>Vehicle</th><th>Priority</th><th>Status</th><th>Estimated time</th><th>Route</th></tr></thead>
             <tbody id="results-body"><tr><td colspan="6" class="table-empty">Results will appear here.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="audit-panel" class="panel audit-panel" hidden aria-live="polite">
+        <div class="panel-heading">
+          <div><p class="eyebrow">OPERATOR HISTORY</p><h2>Audit events</h2></div>
+          <button class="button button-quiet" id="close-audit" type="button">Close</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Timestamp</th><th>Event</th><th>Scenario</th><th>Outcome</th><th>Request ID</th></tr></thead>
+            <tbody id="audit-body"><tr><td colspan="5" class="table-empty">Audit history has not been loaded.</td></tr></tbody>
           </table>
         </div>
       </section>
