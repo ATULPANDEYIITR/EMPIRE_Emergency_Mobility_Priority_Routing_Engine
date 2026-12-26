@@ -10,6 +10,12 @@ The optional web application is a single-instance, local-first interface to the 
 - Summary counts for total, planned, and unroutable requests.
 - API liveness and database readiness endpoints.
 - Optional bearer-token protection for scenario API operations.
+- Request correlation IDs and a stable JSON error envelope.
+- Bounded scenario pagination and name search.
+- Optimistic scenario revision checks to detect stale browser edits.
+- Minimal operational audit history and authenticated audit API.
+- Versioned scenario JSON import/export and offline graph diagnostics.
+- CSV route reports and database backup/integrity utilities.
 - A static, dependency-free browser interface served by the application.
 
 The web application does not provide user accounts, multi-tenant isolation, dispatch, live traffic, mapping-provider integration, GPS, road capacity reservation, or emergency communications.
@@ -70,6 +76,16 @@ All endpoints are rooted at `/api/v1`.
 | PUT | `/api/v1/scenarios/{id}` | Validate and replace scenario |
 | DELETE | `/api/v1/scenarios/{id}` | Delete scenario |
 | POST | `/api/v1/scenarios/{id}/plan` | Plan saved requests |
+| POST | `/api/v1/scenarios/{id}/diagnostics` | Analyze supplied road-network structure |
+| GET | `/api/v1/scenarios/{id}/export` | Export a versioned JSON scenario |
+| POST | `/api/v1/scenarios/import` | Import and validate a new scenario |
+| POST | `/api/v1/scenarios/{id}/plan.csv` | Download a CSV route report |
+| GET | `/api/v1/audit` | List protected audit events |
+
+
+The scenario list supports `limit` (1–100), `offset`, and case-insensitive `q` name filtering. Each scenario has a monotonically increasing `revision` value and an `ETag`. Include `expected_revision` in updates to detect stale writes; a conflict returns HTTP 409 and preserves the latest saved record.
+
+Scenario creation accepts an optional `Idempotency-Key` header. Replaying the same key and payload returns the original created record. Reusing the key with different content returns HTTP 409. The key is scoped to the create endpoint and expires after 24 hours.
 
 Create a scenario:
 
@@ -104,6 +120,10 @@ docker compose start
 Protect backups as operational data. Use synthetic scenarios during development and testing.
 
 
-## Centralized application settings
+## Diagnostics, audit, and transfer
 
-The optional web layer reads runtime values through the immutable `AppSettings` object. Supported environment variables are `EMPIRE_DB_PATH`, `EMPIRE_API_TOKEN`, and `EMPIRE_ALLOWED_HOSTS`. Defaults bind the web app to local hostnames and store data in `./data/empire.sqlite3`. A configured token must contain at least 32 characters. Settings may also be injected directly when constructing an app for integration tests. The bearer token is excluded from the settings representation to prevent accidental display in diagnostic output.
+The browser workspace includes **Analyze network**, **Import JSON**, **Export CSV**, and **Audit history** controls. The diagnostics API reports connected components, isolated nodes, closed/restricted road counts, and request feasibility using only the supplied graph. It does not check physical road existence or live conditions.
+
+Scenario export is versioned JSON. Import reuses strict UTF-8, duplicate-key, size, and domain validation and always creates a new scenario rather than silently overwriting an existing record. CSV route reports neutralize spreadsheet-formula-leading text fields.
+
+Scenario create/update/delete and route-planning/report operations write minimal audit metadata. The protected `GET /api/v1/audit` endpoint returns paginated event records. Audit retention is not automated. Audit data is local operational metadata, not a tamper-evident record system.
