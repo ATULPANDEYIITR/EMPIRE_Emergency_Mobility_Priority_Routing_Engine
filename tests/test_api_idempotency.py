@@ -65,6 +65,17 @@ class IdempotencyAPITests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.headers["idempotency-replayed"], "false")
 
+    def test_replay_does_not_duplicate_audit_events(self):
+        self.create("Audited retry", "audit-retry-1")
+        self.create("Audited retry", "audit-retry-1")
+        events = self.client.get("/api/v1/audit")
+        self.assertEqual(events.json()["count"], 1)
+
+    def test_idempotency_header_is_not_reflected_in_response(self):
+        response = self.create("No echo", "secret-key-marker-abc")
+        self.assertNotIn("secret-key-marker-abc", response.text)
+        self.assertNotIn("secret-key-marker-abc", response.headers.values())
+
 
 if __name__ == "__main__":
     unittest.main()
