@@ -21,6 +21,17 @@ AUDIT_METADATA_KEYS = frozenset({
 from .migrations import apply_migrations
 
 
+class ScenarioRevisionConflictError(RuntimeError):
+    """Raised when an update is based on a stale scenario revision."""
+
+    def __init__(self, expected_revision: int, current_revision: int) -> None:
+        self.expected_revision = expected_revision
+        self.current_revision = current_revision
+        super().__init__(
+            f"scenario revision conflict: expected {expected_revision}, current {current_revision}"
+        )
+
+
 class ScenarioStore:
     """Small, transactional repository for user-supplied scenario documents."""
 
@@ -67,6 +78,7 @@ class ScenarioStore:
             "name": row["name"],
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
+            "revision": row["revision"],
         }
         if include_scenario:
             item["scenario"] = json.loads(row["scenario_json"])
@@ -107,7 +119,7 @@ class ScenarioStore:
     ) -> list[dict[str, Any]]:
         self._validate_page(limit, offset)
         pattern = self._search_pattern(query)
-        sql = "SELECT id, name, created_at, updated_at FROM scenarios "
+        sql = "SELECT id, name, created_at, updated_at, revision FROM scenarios "
         parameters: tuple[Any, ...] = ()
         if pattern is not None:
             sql += "WHERE name LIKE ? ESCAPE '\\' "
@@ -121,7 +133,7 @@ class ScenarioStore:
     def get_scenario(self, scenario_id: str) -> dict[str, Any] | None:
         with self._connection() as connection:
             row = connection.execute(
-                "SELECT id, name, scenario_json, created_at, updated_at "
+                "SELECT id, name, scenario_json, created_at, updated_at, revision "
                 "FROM scenarios WHERE id = ?",
                 (scenario_id,),
             ).fetchone()
@@ -150,19 +162,47 @@ class ScenarioStore:
             "scenario": scenario,
             "created_at": timestamp,
             "updated_at": timestamp,
+            "revision": 1,
         }
 
     def update_scenario(
-        self, scenario_id: str, name: str, scenario: dict[str, Any], *, request_id: str | None = None
+        self,
+        scenario_id: str,
+        name: str,
+        scenario: dict[str, Any],
+        *,
+        expected_revision: int | None = None,
+        request_id: str | None = None,
     ) -> dict[str, Any] | None:
         timestamp = self._now()
         serialized = self._serialize(scenario)
         with self._connection() as connection:
-            cursor = connection.execute(
-                "UPDATE scenarios SET name = ?, scenario_json = ?, updated_at = ? WHERE id = ?",
-                (name, serialized, timestamp, scenario_id),
-            )
+            if expected_revision is None:
+                cursor = connection.execute(
+                    "UPDATE scenarios SET name = ?, scenario_json = ?, updated_at = ?, "
+                    "revision = revision + 1 WHERE id = ?",
+                    (name, serialized, timestamp, scenario_id),
+                )
+            else:
+                if (
+                    isinstance(expected_revision, bool)
+                    or not isinstance(expected_revision, int)
+                    or expected_revision < 1
+                ):
+                    raise ValueError("expected_revision must be a positive integer")
+                cursor = connection.execute(
+                    "UPDATE scenarios SET name = ?, scenario_json = ?, updated_at = ?, "
+                    "revision = revision + 1 WHERE id = ? AND revision = ?",
+                    (name, serialized, timestamp, scenario_id, expected_revision),
+                )
             if cursor.rowcount != 1:
+                current = connection.execute(
+                    "SELECT revision FROM scenarios WHERE id = ?", (scenario_id,)
+                ).fetchone()
+                if current is None:
+                    return None
+                if expected_revision is not None:
+                    raise ScenarioRevisionConflictError(expected_revision, int(current[0]))
                 return None
             if request_id is not None:
                 self._insert_audit_event(
